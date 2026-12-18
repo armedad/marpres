@@ -6,7 +6,9 @@ import { dirname,resolve,extname } from 'node:path'
 import layout from '../engine/layout.mjs'
 import { yaml } from '@marp-team/marpit/lib/markdown/directives/yaml.js'
 import { findDeckDesignBlock, getDeckDesign } from '../editor/theme-store.mjs'
+import { stripComments } from '../editor/comments.mjs'
 import { installStagePages,stagePageCSS } from './stages.mjs'
+import { createWrapLayout } from './wrap.mjs'
 const themes=['marpres','nju-unofficial-v2'].map(name=>readFileSync(new URL(`../themes/${name}.css`,import.meta.url),'utf8'))
 const mime={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.gif':'image/gif','.webp':'image/webp'}
 
@@ -45,7 +47,7 @@ export async function renderSource(source,{baseDir=process.cwd(),draft=false,res
  } catch(error) {
   diagnostics.push({severity:'error',code:'invalid-design',message:error.message})
  }
- let {html,css}=marp.render(source)
+ let {html,css}=marp.render(stripComments(source))
  html=html.replace(/(<img\b[^>]*\bsrc=")([^"]+)(")/g,(all,start,src,end)=>{
    if(/^(?:data:|https?:|\/\/)/.test(src))return all
    try {
@@ -69,6 +71,7 @@ export function documentHTML({html,css},title='Marpres') {
    return start+`data-embedded-image="${indices.get(src)}"`
  })
  const hydrate=assets.length?`<script>(function(assets){document.querySelectorAll('[data-embedded-image]').forEach(image=>{image.src=assets[Number(image.getAttribute('data-embedded-image'))];image.removeAttribute('data-embedded-image')})})(${JSON.stringify(assets).replaceAll('<','\\u003c')});</script>`:''
+ const wrapScript=html.includes('data-wrap="true"')?`<script>(async function(){const w=(${createWrapLayout.toString()})();window.__marpWrap=w;const run=async()=>{await w.layoutAll(document);window.__marpWrapReady=true};await document.fonts.ready;await run();const root=document.querySelector('.marpit');if(root)new MutationObserver(()=>w.layoutAll(document)).observe(root,{subtree:true,attributes:true,attributeFilter:['class']});window.addEventListener('resize',()=>w.layoutAll(document));window.addEventListener('beforeprint',()=>w.layoutAll(document));})();</script>`:'<script>window.__marpWrapReady=true;</script>'
 
- return `<!doctype html><html><head><meta charset="utf-8"><title>${title.replace(/[<>&]/g,'')}</title><style>${css}\nhtml,body{margin:0;background:#ddd}.marpit>svg{display:block;margin:24px auto;box-shadow:0 2px 10px #0003;max-width:100%;height:auto}@media print{html,body{background:white}.marpit>svg{margin:0;box-shadow:none;max-width:none}}${stagePageCSS}</style></head><body>${html}${hydrate}<script>(${installStagePages.toString()})();</script></body></html>`
+ return `<!doctype html><html><head><meta charset="utf-8"><title>${title.replace(/[<>&]/g,'')}</title><style>${css}\nhtml,body{margin:0;background:#ddd}.marpit>svg{display:block;margin:24px auto;box-shadow:0 2px 10px #0003;max-width:100%;height:auto}@media print{html,body{background:white}.marpit>svg{margin:0;box-shadow:none;max-width:none}}${stagePageCSS}</style></head><body>${html}${hydrate}<script>(${installStagePages.toString()})();</script>${wrapScript}</body></html>`
 }

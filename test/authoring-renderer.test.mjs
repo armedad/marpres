@@ -35,6 +35,16 @@ test('all authored containers can carry stages, and slide metadata maps insertio
   assert.match(html,/data-stages="0,1,3,4"/)
 })
 
+test('text and figures rotate about the translated frame',()=>{
+  const {html,diagnostics}=render('::: box id=label rotate=-12 dx=40 dy=80 width=200\nTurned\n:::\n::: caption id=note rotate=0\nStill upright\n:::\n::: figure id=photo rotate=33 width=120 dx=10 dy=20\n![photo](test/fixtures/square.svg)\n:::')
+  assert.deepEqual(diagnostics,[])
+  assert.match(html,/data-edit-id="label"[^>]*style="[^"]*transform:translate\(40px,80px\) rotate\(-12deg\)/)
+  assert.match(html,/data-edit-id="note"[^>]*style="[^"]*transform:translate\(0px,0px\)"/)
+  assert.match(html,/data-edit-id="photo"[^>]*style="[^"]*transform:translate\(10px,20px\) rotate\(33deg\)/)
+  assert.equal(options(html,'label').rotate,-12)
+  assert.equal(options(html,'photo').rotate,33)
+})
+
 test('shapes render as slide-positioned SVG frames with typed metadata',()=>{
   for(const shape of ['line','arrow','rect','ellipse']) {
     const {html,diagnostics}=render(`# Diagram\n::: shape id=shape shape=${shape} dx=125 dy=260 width=240 height=90 rotate=25 stroke=#7a005f stroke_width=3 fill=none stage=2\n:::`)

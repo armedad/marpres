@@ -41,7 +41,9 @@ To open the visual editor:
 npm run dev
 ```
 
-Open **http://127.0.0.1:3030**. The editor opens [the demo](slides/demo.md), which demonstrates the layouts and editing features. Edits are saved directly to that file.
+Open **http://127.0.0.1:3030**. The editor opens [the demo](slides/demo.md), which demonstrates the layouts and editing features. Edits are saved directly to that file. **New** asks where to save a blank one-slide deck, and **Open** loads another Markdown file. Both switch the editor without restarting it.
+
+An AI harness makes those same edits through the local MCP server. [Register it](#mcp-server) while this editor is running. **Comment** turns on comment mode: click the slide, write a note, and Enter posts it. Escape on a blank note discards it. Those comments stay in the deck for the harness to read and resolve.
 
 To start your own presentation:
 
@@ -122,12 +124,47 @@ For two-screen talks, see the [presenter guide](docs/presenter.md). Add hidden M
 
 Existing decks have a retained legacy rendering path. See [compatibility and migration](docs/compatibility.md) before moving a deck between renderers.
 
+## MCP server
+
+`editor/mcp.mjs` is a local stdio server. It edits whichever deck the editor already has open, so start the editor first and leave it running:
+
+```sh
+npm run dev
+```
+
+Cursor launches the server itself. This repository includes [`.cursor/mcp.json`](.cursor/mcp.json), which registers `marpres` when the checkout is the Cursor workspace. `node` must be Node.js 20 or newer on the PATH Cursor uses. `MARPRES_URL` defaults to `http://127.0.0.1:3030`; change it in that file when the editor was started with `--port`.
+
+To use the server from another workspace, add the same entry to the user MCP config (`~/.cursor/mcp.json`, or `%USERPROFILE%\.cursor\mcp.json` on Windows) and set `cwd` to this checkout:
+
+```json
+{
+  "mcpServers": {
+    "marpres": {
+      "command": "node",
+      "args": ["editor/mcp.mjs"],
+      "cwd": "/absolute/path/to/marpres",
+      "env": {
+        "MARPRES_URL": "http://127.0.0.1:3030"
+      }
+    }
+  }
+}
+```
+
+If `node` is not on that PATH, set `command` to the absolute path of the Node executable. Reload MCP servers in Cursor after saving the config. `npm run mcp` is the same process for a manual stdio session; Cursor does not need that terminal left open.
+
+The slide is 1280 by 720. Y grows downward. `dx` and `dy` are the top-left of the unrotated frame, and `rotate` is clockwise degrees about its center. Figures have no height. A saved change shows up in the open browser when that page has no unsaved text or notes.
+
+The tools are `get_deck`, `edit_objects`, `set_text`, `insert_text`, `insert_shape`, `insert_image`, `delete_object`, `edit_slide`, `set_notes`, `set_theme`, `set_appearance`, `undo`, `redo`, `open_deck`, `new_deck`, `resolve_comment`, and `reopen_comment`. `get_deck` includes comment pins. After the requested change, `resolve_comment` marks a pin addressed and can store a reply. Pins are omitted from Preview, Present, and PDF.
+
 ## Project structure
 
 | Path | Purpose |
 | --- | --- |
 | `slides/demo.md`, `slides/starter.md` | Feature showcase and a small starting deck |
 | `editor/server.mjs` | Local editor server |
+| `editor/mcp.mjs` | Stdio MCP server for an AI harness |
+| `.cursor/mcp.json` | Cursor project registration for that server |
 | `editor/source-store.mjs` | Markdown mapping, guarded writes, and undo/redo |
 | `editor/web/` | Browser editor, source pane, and theme preview |
 | `presenter/` | Dual-window console, audience view, navigation, pointers, and live ink |

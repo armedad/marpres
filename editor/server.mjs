@@ -1,12 +1,15 @@
 import http from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SourceStore, SourceError, mapSource } from './source-store.mjs'
 import { getDeckDesign, getSlideAppearances, applyDeckDesign, setSlideAppearance } from './theme-store.mjs'
 import { readNotes, patchNotes } from './notes.mjs'
+import { readComments, applyComment } from './comments.mjs'
 import { PresentationStore } from './presentation-store.mjs'
+import { blankDeckSource } from './blank-deck.mjs'
+import { pickMarkdownFile } from './file-dialog.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const maxBodyBytes = 16 * 1024 * 1024
@@ -24,10 +27,12 @@ export async function jsonBody(request) {
   catch{throw new SourceError('The edit request must contain JSON.')}
 }
 
-export async function createDraftServer({ file, port = 3030, renderer, exporter, ui='gui' } = {}) {
+export async function createDraftServer({ file, port = 3030, renderer, exporter, ui='gui', dialogs } = {}) {
   if (!file) throw new Error('A deck Markdown file is required.')
   if(ui!=='gui')throw new Error('Unknown editor UI.')
-  const store = new SourceStore(file)
+  let store = new SourceStore(file)
+  const openDialog = dialogs?.open ?? (options => pickMarkdownFile({ ...options, mode: 'open' }))
+  const saveDialog = dialogs?.save ?? (options => pickMarkdownFile({ ...options, mode: 'save' }))
   await store.read()
   const renderFile = renderer ?? (await import('../scripts/render.mjs')).renderFile
   const token = randomBytes(32).toString('hex')
@@ -71,11 +76,51 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
     }
     const latest = await store.read()
     if (latest.hash !== lastRendered.hash) throw store.conflict()
-    let editingError = null, objects=[], slides=[], design
-    try { const mapping=mapSource(latest.source),notes=readNotes(latest.source),appearances=getSlideAppearances(latest.source,mapping);objects=mapping.objects.map(({id,kind,content,contentEditable,slide,line,endLine})=>({id,kind,content,contentEditable,slide,line:line+1,endLine}));slides=mapping.slides.map(({slide,title,startLine,endLine})=>({slide,title,startLine:startLine+1,endLine,appearance:appearances[slide-1],notes:notes[slide-1]})) } catch (error) { editingError = error.message }
+    let editingError = null, objects=[], slides=[], panels=[], comments=[], design
+    try {
+      const mapping=mapSource(latest.source),notes=readNotes(latest.source),appearances=getSlideAppearances(latest.source,mapping)
+      const optionMap=options=>Object.fromEntries(options.filter(option=>option.key!=='id').map(option=>[option.key,option.value]))
+      objects=mapping.objects.map(({id,kind,content,contentEditable,slide,line,endLine,options})=>({id,kind,content,contentEditable,slide,line:line+1,endLine,options:optionMap(options)}))
+      const panelCounts=new Map()
+      panels=mapping.blocks.flatMap(block=>{
+        if(block.depth!==0||(block.kind!=='panel'&&block.kind!=='col'))return []
+        const panel=(panelCounts.get(block.slide)??0)+1
+        panelCounts.set(block.slide,panel)
+        return [{slide:block.slide,panel,id:block.id??null,kind:block.kind}]
+      })
+      slides=mapping.slides.map(({slide,title,startLine,endLine})=>({slide,title,startLine:startLine+1,endLine,appearance:appearances[slide-1],notes:notes[slide-1]}))
+      comments=readComments(latest.source)
+    } catch (error) { editingError = error.message }
     try{design=getDeckDesign(latest.source)}catch(error){design=getDeckDesign('');editingError=editingError||error.message}
     const {dependencies,...renderedDeck}=lastRendered
-    return { ...renderedDeck, history: latest.history, editingError, objects, slides, sourcePath:store.file, design, capabilities:{panelInsertion:true,themePreview:true,masterPositions:true,titleTypography:true,presenter:true,notes:true} }
+    return { ...renderedDeck, history: latest.history, editingError, objects, slides, panels, comments, sourcePath:store.file, design, capabilities:{panelInsertion:true,themePreview:true,masterPositions:true,titleTypography:true,presenter:true,notes:true,comments:true} }
+  }
+  async function activateDeck(target, operation) {
+    const resolved = resolve(String(target ?? ''))
+    if (!resolved) throw new SourceError('Choose a Markdown file.')
+    if (operation === 'new') {
+      try { await writeFile(resolved, blankDeckSource, 'utf8') }
+      catch (error) {
+        if (error.code === 'ENOENT') throw new SourceError('That folder does not exist.')
+        throw new SourceError(`Could not create the deck: ${error.message}`)
+      }
+    } else {
+      try {
+        const info = await stat(resolved)
+        if (!info.isFile()) throw new SourceError('Choose a Markdown file.')
+        await readFile(resolved, 'utf8')
+      } catch (error) {
+        if (error instanceof SourceError) throw error
+        if (error.code === 'ENOENT') throw new SourceError('That file could not be found.')
+        throw new SourceError(`Could not open the deck: ${error.message}`)
+      }
+    }
+    store = new SourceStore(resolved)
+    presentations.store = store
+    presentations.endAll()
+    lastRendered = undefined
+    console.log(`Editing ${resolved}`)
+    return { ...await deck(), selectedSlide: 1 }
   }
   const respond = (response, status, value, type = 'application/json; charset=utf-8', extraHeaders={}) => {
     response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...extraHeaders })
@@ -100,10 +145,25 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
         if (!validToken || origin !== `http://${request.headers.host}` || !request.headers['content-type']?.startsWith('application/json')) {
           throw new SourceError('Edits are accepted only from this local editor page.', 'FORBIDDEN', 403)
         }
-        const operation = { '/api/edit': 'edit', '/api/undo': 'undo', '/api/redo': 'redo', '/api/content':'content', '/api/insert':'insert', '/api/delete':'delete', '/api/slide':'slide', '/api/batch':'batch', '/api/image':'image', '/api/export':'export', '/api/theme':'theme', '/api/theme-preview':'theme-preview', '/api/appearance':'appearance', '/api/notes':'notes', '/api/presentation':'presentation' }[url.pathname]
+        const operation = { '/api/edit': 'edit', '/api/undo': 'undo', '/api/redo': 'redo', '/api/content':'content', '/api/insert':'insert', '/api/delete':'delete', '/api/slide':'slide', '/api/batch':'batch', '/api/image':'image', '/api/export':'export', '/api/theme':'theme', '/api/theme-preview':'theme-preview', '/api/appearance':'appearance', '/api/notes':'notes', '/api/comment':'comment', '/api/presentation':'presentation', '/api/open':'open', '/api/new':'new' }[url.pathname]
         if (!operation) throw new SourceError('Unknown endpoint.', 'NOT_FOUND', 404)
         const body = await jsonBody(request)
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new SourceError('Invalid edit request.')
+        if (operation === 'open' || operation === 'new') {
+          const requested = typeof body.path === 'string' ? body.path.trim() : ''
+          if (operation === 'new' && requested) {
+            let exists = true
+            try { await stat(resolve(requested)) }
+            catch (error) {
+              if (error.code === 'ENOENT') exists = false
+              else throw new SourceError(`Could not create the deck: ${error.message}`)
+            }
+            if (exists) throw new SourceError('That file already exists. Choose a new path.')
+          }
+          const picked = requested || await (operation === 'open' ? openDialog : saveDialog)({ initialDirectory: dirname(store.file), defaultName: 'untitled.md' })
+          if (!picked) return respond(response, 200, { cancelled: true })
+          return respond(response, 200, await enqueue(() => activateDeck(picked, operation)))
+        }
         if (operation === 'presentation') return respond(response, 200, await enqueue(() => presentations.create(body)))
         if(operation==='theme-preview') {
           const {previewTheme}=await import('./theme-preview.mjs')
@@ -120,7 +180,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
           return
         }
         const result = await enqueue(async () => {
-          const mutation=operation==='notes'?await store.mutate(body.hash,source=>patchNotes(source,body.slide,body.notes)):operation==='image'?await (await import('./media.mjs')).importImage(store,body):operation==='theme'?await store.mutate(body.hash,source=>applyDeckDesign(source,{theme:body.theme,css:body.css})):operation==='appearance'?await store.mutate(body.hash,source=>setSlideAppearance(source,body.slide,body.appearance)):await store[operation](body)
+          const mutation=operation==='comment'?await store.mutate(body.hash,source=>applyComment(source,body)):operation==='notes'?await store.mutate(body.hash,source=>patchNotes(source,body.slide,body.notes)):operation==='image'?await (await import('./media.mjs')).importImage(store,body):operation==='theme'?await store.mutate(body.hash,source=>applyDeckDesign(source,{theme:body.theme,css:body.css})):operation==='appearance'?await store.mutate(body.hash,source=>setSlideAppearance(source,body.slide,body.appearance)):await store[operation](body)
           return {...await deck(), ...(mutation.selectedId?{selectedId:mutation.selectedId}:{}), ...(mutation.selectedSlide?{selectedSlide:mutation.selectedSlide}:{})}
         })
         respond(response, 200, result)
@@ -150,6 +210,8 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
         '/favicon.ico': ['../assets/brand/marpres.ico', 'image/x-icon'],
         '/crop-editor.js': ['crop-editor.js', 'text/javascript; charset=utf-8'],
         '/client.css': ['web/client.css', 'text/css; charset=utf-8'],
+        '/wrap.js': ['../scripts/wrap.mjs', 'text/javascript; charset=utf-8'],
+        '/presenter/wrap.mjs': ['../scripts/wrap.mjs', 'text/javascript; charset=utf-8'],
         '/vendor/moveable.min.js': ['../node_modules/moveable/dist/moveable.min.js', 'text/javascript; charset=utf-8']
       }
       for (const name of ['client.js', 'view.js', 'overlay.js', 'layout.js', 'displays.js', 'model.mjs', 'geometry.mjs', 'presenter.css']) assets[`/presenter/${name}`] = [`../presenter/${name}`, name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8']

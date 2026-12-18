@@ -3,7 +3,9 @@ import { createSourcePane } from './source-pane.js'
 import { createThemePanel } from './theme-panel.js'
 import { createNotesPanel } from './notes-panel.js'
 import { createLayersPanel } from './layers.js'
+import { createComments } from './comments.js'
 import { createColourPicker } from './colour-picker.js'
+import { createWrapLayout } from '/wrap.js'
 
 const $ = selector => document.querySelector(selector)
 const ui = {
@@ -15,7 +17,23 @@ const ui = {
   stages: $('#stage-preview'), stagePrevious: $('#stage-previous'), stageNext: $('#stage-next'), insert: $('#insert-shape')
 }
 const requestedPage = Number.parseInt(new URLSearchParams(location.search).get('slide'), 10)
-const state = { deck: null, generation: 0, page: Number.isFinite(requestedPage) ? Math.max(0, requestedPage - 1) : 0, selected: null, scale: 1, busy: false, conflict: false, invalid: false, gesture: null, alt: false, nudge: null, stage: 'all', inspector: {}, cropping: false, selection: [], zoom: 'fit', presenting: false, presentation: null, space: false, panning: null }
+const state = { deck: null, generation: 0, page: Number.isFinite(requestedPage) ? Math.max(0, requestedPage - 1) : 0, selected: null, scale: 1, busy: false, conflict: false, invalid: false, gesture: null, alt: false, nudge: null, stage: 'all', inspector: {}, cropping: false, selection: [], zoom: 'fit', presenting: false, presentation: null, space: false, panning: null, commenting: false }
+let comments = { sync() {}, place() {}, syncButton() {}, stop() {}, pointerDown() { return false }, onKey() { return false } }
+const textWrap = createWrapLayout()
+let wrapFrame = 0
+function syncWrap() {
+  const section = currentSection()
+  if (!section) return
+  textWrap.layoutSlide(section)
+}
+function scheduleWrap() {
+  if (wrapFrame) return
+  wrapFrame = requestAnimationFrame(() => {
+    wrapFrame = 0
+    syncWrap()
+  })
+}
+document.fonts?.ready?.then(() => scheduleWrap())
 const token = $('meta[name="editor-token"]').content
 const round = value => Math.round(value * 10000) / 10000
 const frameOf = object => object?.dataset.editKind === 'figure' ? object.querySelector('.figure-frame') ?? object : object
@@ -26,6 +44,7 @@ const currentSection = () => currentSlide()?.querySelector('foreignObject > sect
 const editable = () => !state.presenting && !state.busy && !state.conflict && !state.invalid && !state.cropping && state.selected
 const sourceObject = object => state.deck?.objects?.find(item => item.id === object?.dataset.editId)
 const isText = object => ['box', 'caption', 'ref'].includes(object?.dataset.editKind)
+const canRotate = object => ['shape', 'figure', 'box', 'caption', 'ref'].includes(object?.dataset.editKind)
 const canMutate = () => !state.presenting && !!state.deck && !state.busy && !state.conflict && !state.invalid && !state.gesture && !state.nudge && !state.cropping
 const textStyleKeys = ['font_family', 'bold', 'italic', 'underline', 'strike', 'color', 'align']
 const shapeStyleKeys = ['rotate', 'stroke', 'stroke_width', 'fill']
@@ -61,6 +80,27 @@ function insertionPanel() {
 function commonPanel() {
   const panel = owningPanel(state.selection[0])
   return panel && state.selection.every(object => owningPanel(object) === panel) ? panel : null
+}
+
+function syncWrapControls() {
+  const box = $('#wrap-control'), toggle = $('#wrap-around'), field = $('#wrap-margin-field'), input = $('#wrap-margin')
+  if (!box) return
+  const show = state.selection.length > 0 && textSelection()
+  box.hidden = !show
+  if (!show) return
+  const disabled = !canMutate() || !editable()
+  if (!state.busy) {
+    const values = state.selection.map(object => !!optionsOf(object).wrap)
+    commonField(toggle, values)
+    const anyWrapped = values.some(Boolean)
+    field.hidden = !anyWrapped
+    if (anyWrapped) {
+      const margins = state.selection.map(object => optionsOf(object).wrap_margin ?? 16)
+      commonField(input, margins)
+    }
+  }
+  toggle.disabled = disabled
+  input.disabled = disabled
 }
 
 function updateAlignmentControls() {
@@ -142,6 +182,7 @@ function updateControls() {
   const position = values.indexOf(state.stage)
   ui.stagePrevious.disabled = ui.stages.disabled || position <= 0
   ui.stageNext.disabled = ui.stages.disabled || position >= values.length - 1
+  comments.syncButton()
   ui.previous.disabled = state.busy || state.cropping || state.page <= 0
   ui.next.disabled = state.busy || state.cropping || state.page >= slides().length - 1
   ui.reload.disabled = state.cropping
@@ -159,7 +200,11 @@ function updateControls() {
     if (action === 'delete' && slides().length < 2 || action === 'move-up' && state.page === 0 || action === 'move-down' && state.page === slides().length - 1) element.disabled = true
   }
   for (const element of document.querySelectorAll('#zoom-level, #zoom-fit, #zoom-in, #zoom-out')) element.disabled = state.cropping || !!state.gesture || !!state.nudge
+  const switchingFiles = state.busy || state.presenting || state.cropping || !!state.gesture || !!state.nudge
+  $('#new-deck').disabled = switchingFiles
+  $('#open-deck').disabled = switchingFiles
   updateAlignmentControls()
+  syncWrapControls()
   $('#insertion-target').disabled = !canMutate()
   layersPanel.sync()
   colourPicker.sync()
@@ -284,6 +329,11 @@ async function render(data, selectedId) {
   setSelection(ids.map(objectById).filter(object => object?.closest('.current-slide')))
   $('#deck-title').textContent = data.title ?? data.slides?.[0]?.title ?? slides()[0]?.querySelector('h1')?.textContent ?? 'Presentation'
   document.title = `${$('#deck-title').textContent} · Marpres`
+  if (data.sourcePath) {
+    const fileName = data.sourcePath.split(/[\\/]/).pop()
+    $('#deck-file').textContent = fileName
+    $('#deck-file').title = data.sourcePath
+  }
   const notes = data.diagnostics ?? []
   $('#diagnostics').hidden = notes.length === 0
   $('#diagnostics ul').replaceChildren(...notes.map(note => {
@@ -315,6 +365,8 @@ function showPage(index) {
   refreshNavigatorSelection()
   themePanel.sync(state.page)
   notesPanel.sync()
+  comments.sync()
+  syncWrap()
 }
 
 function refreshStages() {
@@ -334,6 +386,7 @@ function applyStage() {
   for (const object of currentSlide()?.querySelectorAll('[data-stage]') ?? []) object.classList.toggle('stage-hidden', state.stage !== 'all' && Number(object.dataset.stage) > Number(state.stage))
   if (state.selection.some(object => object.closest('.stage-hidden'))) setSelection(state.selection.filter(object => !object.closest('.stage-hidden')))
   updateControls()
+  syncWrap()
   moveable.updateRect()
 }
 
@@ -350,12 +403,22 @@ function fitSlide() {
   moveable.zoom = 1 / state.scale
   moveable.updateRect()
   cropEditor.refresh()
+  comments.place()
+  scheduleWrap()
 }
 
 function stageRect(element) {
   const rect = element.getBoundingClientRect()
   const stage = ui.stage.getBoundingClientRect()
   return { left: (rect.left - stage.left) / state.scale, top: (rect.top - stage.top) / state.scale, width: rect.width / state.scale, height: rect.height / state.scale }
+}
+
+function unrotatedFrameRect(frame) {
+  const box = stageRect(frame)
+  if (!Number(optionsOf(frame).rotate ?? 0)) return box
+  const width = frame.offsetWidth
+  const height = frame.offsetHeight
+  return { left: box.left + box.width / 2 - width / 2, top: box.top + box.height / 2 - height / 2, width, height }
 }
 
 function drawGuides() {
@@ -403,7 +466,7 @@ function setSelection(objects) {
     target: state.invalid || state.presenting ? null : selected.length > 1 ? selected.map(frameOf) : frameOf(object) ?? null,
     keepRatio: figure,
     resizable: selected.length < 2,
-    rotatable: selected.length === 1 && object?.dataset.editKind === 'shape',
+    rotatable: selected.length === 1 && canRotate(object),
     renderDirections: figure ? ['nw', 'ne', 'sw', 'se'] : ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se']
   })
   ui.empty.hidden = !!object
@@ -515,18 +578,21 @@ function refreshInspector() {
   const free = isFree(object), panel = owningPanel(object)
   const parent = object.offsetParent, nestedOrigin = free && parent && parent !== currentSection() && currentSection()?.contains(parent)
   $('#position-mode').textContent = free ? `Free position · ${nestedOrigin ? 'parent box' : 'slide'}` : `Layout · ${panel ? `panel ${panel.dataset.panelIndex}` : 'content area'}`
-  $('#position-note').textContent = free ? `${shape ? 'Unrotated frame' : 'Frame'} coordinates from the ${nestedOrigin ? 'parent box’s' : 'slide’s'} top-left corner.` : 'Offsets from automatic placement. Moving keeps its place in the layout.'
+  $('#position-note').textContent = free ? `Unrotated frame coordinates from the ${nestedOrigin ? 'parent box’s' : 'slide’s'} top-left corner.` : 'Offsets from automatic placement. Moving keeps its place in the layout.'
   $('#position-x-label').textContent = free ? 'X' : 'Offset X'
   $('#position-y-label').textContent = free ? 'Y' : 'Offset Y'
   $('#reset-position').textContent = free ? `Move to ${nestedOrigin ? 'parent' : 'slide'} origin` : 'Reset layout offsets'
-  for (const [key, value] of Object.entries({ dx: options.dx ?? 0, dy: options.dy ?? 0, width: options.width ?? (shape ? frame.offsetWidth : rect.width), height: options.height ?? (shape ? frame.offsetHeight : rect.height), font })) {
+  const frameSized = shape || Number(options.rotate ?? 0) !== 0
+  for (const [key, value] of Object.entries({ dx: options.dx ?? 0, dy: options.dy ?? 0, width: options.width ?? (frameSized ? frame.offsetWidth : rect.width), height: options.height ?? (frameSized ? frame.offsetHeight : rect.height), font })) {
     ui.geometry.elements[key].value = typeof value === 'number' ? Math.round(value * 100) / 100 : value
   }
   $('#height-field').hidden = figure
+  $('#rotate-field').hidden = !(text || figure)
+  if (text || figure) ui.geometry.elements.rotate.value = Math.round((options.rotate ?? 0) * 100) / 100
   $('#font-field').hidden = !text
   $('#font-origin').textContent = options.font === undefined ? 'Inherited · px' : 'Override · px'
   $('#family-origin').textContent = options.font_family === undefined ? 'Inherited' : 'Override'
-  state.inspector = { font: ui.geometry.elements.font.value, styles: {}, geometry: Object.fromEntries(['dx', 'dy', 'width', 'height'].map(key => [key, ui.geometry.elements[key].value])) }
+  state.inspector = { font: ui.geometry.elements.font.value, styles: {}, geometry: Object.fromEntries(['dx', 'dy', 'width', 'height', ...(text || figure ? ['rotate'] : [])].map(key => [key, ui.geometry.elements[key].value])) }
   ui.styles.hidden = !text
   ui.content.hidden = !text
   if (text) {
@@ -547,6 +613,51 @@ function refreshInspector() {
   if (figure) ['left', 'top', 'width', 'height'].forEach((key, index) => { ui.crop.elements[key].value = (options.crop ?? [0, 0, 100, 100])[index] })
 }
 
+function flowPeers(object) {
+  if (!object || isFree(object)) return []
+  // Nested editable objects travel with their parent. Pinning both would shift the child twice.
+  return [...currentSlide()?.querySelectorAll('.editable-object') ?? []].filter(peer => {
+    if (peer === object || object.contains(peer) || peer.contains(object)) return false
+    const host = peer.parentElement?.closest('.editable-object')
+    return !host || host === object
+  }).map(peer => {
+    const rect = stageRect(frameOf(peer))
+    const options = optionsOf(peer)
+    return { object: peer, id: peer.dataset.editId, left: rect.left, top: rect.top, dx: options.dx ?? 0, dy: options.dy ?? 0 }
+  })
+}
+
+function measurePeerEdits(peers) {
+  if (!peers?.length) return []
+  for (const peer of peers) preview({ dx: peer.dx, dy: peer.dy }, peer.object)
+  const edits = []
+  for (const peer of peers) {
+    const now = stageRect(frameOf(peer.object))
+    const dx = round(peer.dx + peer.left - now.left)
+    const dy = round(peer.dy + peer.top - now.top)
+    const movedX = Math.abs(dx - peer.dx) >= 0.05
+    const movedY = Math.abs(dy - peer.dy) >= 0.05
+    if (!movedX && !movedY) continue
+    const patch = { ...(movedX ? { dx } : {}), ...(movedY ? { dy } : {}) }
+    preview(patch, peer.object)
+    edits.push({ id: peer.id, patch })
+  }
+  return edits
+}
+
+function pinFlowPeers(gesture) {
+  const edits = measurePeerEdits(gesture.peers)
+  gesture.group = edits.length ? [{ id: gesture.id, patch: gesture.patch }, ...edits] : null
+}
+
+function savePinningPeers(object, patch, peers) {
+  const id = object?.dataset.editId
+  if (!id || !Object.keys(patch).length) return
+  const edits = measurePeerEdits(peers)
+  if (edits.length) return mutate('/api/batch', { edits: [{ id, patch }, ...edits] }, id)
+  return save(patch, id)
+}
+
 function startGesture(event, resizing) {
   if (!editable() || state.nudge || multiple() || state.space || state.panning) return false
   const object = state.selected
@@ -554,14 +665,16 @@ function startGesture(event, resizing) {
   const frame = frameOf(object)
   const rect = stageRect(frame)
   const shape = object.dataset.editKind === 'shape'
-  state.gesture = { object, id: object.dataset.editId, dx: options.dx ?? 0, dy: options.dy ?? 0, rotate: options.rotate ?? 0, left: rect.left, top: rect.top, width: shape ? frame.offsetWidth : rect.width, height: shape ? frame.offsetHeight : rect.height, pointerStart: [event.clientX, event.clientY], patch: null }
+  const turned = Number(options.rotate ?? 0) !== 0
+  const frameSized = shape || turned
+  state.gesture = { object, id: object.dataset.editId, dx: options.dx ?? 0, dy: options.dy ?? 0, rotate: options.rotate ?? 0, left: rect.left, top: rect.top, width: frameSized ? frame.offsetWidth : rect.width, height: frameSized ? frame.offsetHeight : rect.height, pointerStart: [event.clientX, event.clientY], patch: null, peers: resizing ? flowPeers(object) : null }
   state.alt = !!event.inputEvent?.altKey
   updateSnapping()
   updateHistory()
   updateControls()
   if (resizing) {
     event.set([state.gesture.width, state.gesture.height])
-    event.setOrigin(shape ? ['50%', '50%'] : ['0%', '0%'])
+    event.setOrigin(frameSized ? ['50%', '50%'] : ['0%', '0%'])
     event.dragStart?.set([0, 0])
   } else event.set([0, 0])
 }
@@ -586,7 +699,9 @@ function preview(patch, object = state.selected) {
   if (!object) return
   const options = optionsOf(object)
   if (patch.dx !== undefined || patch.dy !== undefined || patch.rotate !== undefined) {
-    object.style.transform = `translate(${patch.dx ?? options.dx ?? 0}px, ${patch.dy ?? options.dy ?? 0}px)${object.dataset.editKind === 'shape' ? ` rotate(${patch.rotate ?? options.rotate ?? 0}deg)` : ''}`
+    const angle = patch.rotate ?? options.rotate ?? 0
+    const turn = object.dataset.editKind === 'shape' || angle ? ` rotate(${angle}deg)` : ''
+    object.style.transform = `translate(${patch.dx ?? options.dx ?? 0}px, ${patch.dy ?? options.dy ?? 0}px)${turn}`
   }
   if (patch.width !== undefined) {
     object.style.width = `${patch.width}px`
@@ -594,13 +709,14 @@ function preview(patch, object = state.selected) {
     if (object.dataset.editKind === 'figure' && frameOf(object) !== object) frameOf(object).style.width = '100%'
   }
   if (patch.height !== undefined && patch.height !== null) object.style.height = `${patch.height}px`
+  if (currentSection()?.querySelector('[data-wrap="true"]')) scheduleWrap()
 }
 
 async function finishGesture() {
   const gesture = state.gesture
   state.gesture = null
   if (!gesture?.patch) { updateHistory(); updateControls(); return }
-  if (gesture.group) await mutate('/api/batch', { edits: gesture.group.map(item => ({ id: item.id, patch: item.patch })) }, gesture.group.map(item => item.id))
+  if (gesture.group) await mutate('/api/batch', { edits: gesture.group.map(item => ({ id: item.id, patch: item.patch })) }, gesture.id ?? gesture.group.map(item => item.id))
   else await save(gesture.patch, gesture.id)
 }
 
@@ -614,7 +730,7 @@ const moveable = new Moveable(ui.stage, {
 const cropEditor = createCropEditor({
   stage: ui.stage,
   getScale: () => state.scale,
-  rectOf: stageRect,
+  rectOf: unrotatedFrameRect,
   onActiveChange(active) {
     state.cropping = active
     $('#crop-session').hidden = !active
@@ -629,6 +745,7 @@ const cropEditor = createCropEditor({
   async onApply({ object, crop, width, rect, imageRatio }) {
     const options = optionsOf(object)
     const frame = frameOf(object)
+    const peers = flowPeers(object)
     // Cropping changes the aspect ratio and can move a centred flex anchor.
     // Measure that new anchor before writing offsets to keep the chosen window.
     frame.style.setProperty('--crop-ratio', String(imageRatio * crop[2] / crop[3]))
@@ -636,8 +753,8 @@ const cropEditor = createCropEditor({
     preview({ width }, object)
     const image = frame.querySelector('img')
     Object.assign(image.style, { width: `${10000 / crop[2]}%`, height: `${10000 / crop[3]}%`, left: `${-100 * crop[0] / crop[2]}%`, top: `${-100 * crop[1] / crop[3]}%` })
-    const current = stageRect(frame)
-    await save({ crop, width, height: null, dx: round((options.dx ?? 0) + rect.left - current.left), dy: round((options.dy ?? 0) + rect.top - current.top) }, object.dataset.editId)
+    const current = unrotatedFrameRect(frame)
+    await savePinningPeers(object, { crop, width, height: null, dx: round((options.dx ?? 0) + rect.left - current.left), dy: round((options.dy ?? 0) + rect.top - current.top) }, peers)
   },
   onCancel(message = 'Crop cancelled') {
     refreshInspector()
@@ -668,10 +785,11 @@ moveable.on('resize', event => {
   const gesture = state.gesture
   if (!gesture) return
   gesture.patch = { dx: gesture.dx, dy: gesture.dy, width: round(Math.max(1, event.width)), height: gesture.object.dataset.editKind === 'figure' ? null : round(Math.max(1, event.height)) }
-  if (gesture.object.dataset.editKind === 'shape') {
+  if (gesture.object.dataset.editKind === 'shape' || Number(gesture.rotate || 0) !== 0) {
     gesture.patch.dx = round(gesture.dx + event.drag.beforeTranslate[0])
     gesture.patch.dy = round(gesture.dy + event.drag.beforeTranslate[1])
     preview(gesture.patch, gesture.object)
+    pinFlowPeers(gesture)
     return
   }
   // A width change can recenter the authored flex/grid anchor. Measure the new
@@ -683,10 +801,13 @@ moveable.on('resize', event => {
   gesture.patch.dx = round(gesture.dx + left - current.left)
   gesture.patch.dy = round(gesture.dy + top - current.top)
   preview(gesture.patch, gesture.object)
+  // The new width and height change this box's reserved flow space. Put the
+  // other objects back where they were; their offsets absorb the shift.
+  pinFlowPeers(gesture)
 })
 moveable.on('resizeEnd', finishGesture)
 moveable.on('rotateStart', event => {
-  if (!editable() || state.nudge || state.selected.dataset.editKind !== 'shape') return false
+  if (!editable() || state.nudge || !canRotate(state.selected)) return false
   const object = state.selected
   const options = optionsOf(object)
   state.gesture = { object, id: object.dataset.editId, patch: null }
@@ -704,7 +825,7 @@ moveable.on('rotateEnd', finishGesture)
 
 ui.deck.addEventListener('pointerdown', event => {
   shiftClick = null
-  if (state.presenting || state.space || state.panning || state.busy || state.conflict || state.cropping || state.gesture || state.nudge || event.button !== 0) return
+  if (state.commenting || state.presenting || state.space || state.panning || state.busy || state.conflict || state.cropping || state.gesture || state.nudge || event.button !== 0) return
   const object = event.target.closest('.editable-object[data-edit-id]')
   if (!object) return
   if (event.shiftKey) {
@@ -716,6 +837,7 @@ ui.deck.addEventListener('pointerdown', event => {
   else if (!state.selection.includes(object)) select(object)
 })
 ui.deck.addEventListener('mousedown', event => {
+  if (state.commenting) return
   if (editable() && !state.space && !state.panning && state.selection.includes(event.target.closest('.editable-object')) && !moveable.isMoveableElement(event.target)) {
     // Flush both the target change and the manager's queued geometry update.
     // Otherwise an old state snapshot can clear dragInfo during a new gesture.
@@ -725,11 +847,13 @@ ui.deck.addEventListener('mousedown', event => {
   }
 })
 ui.deck.addEventListener('click', event => {
+  if (state.commenting) return
   if (event.target.closest('a')) event.preventDefault()
   if (shiftClick?.wasSelected && !shiftClick.dragged && canMutate()) select(shiftClick.object, true)
   shiftClick = null
 })
 ui.deck.addEventListener('dblclick', event => {
+  if (state.commenting) return
   if (event.target.closest('.deck-heading > h1') && canMutate() && !state.space && !state.panning) {
     select(null)
     const title = $('#slide-title')
@@ -754,13 +878,26 @@ ui.geometry.addEventListener('submit', event => {
   event.preventDefault()
   if (!editable()) return
   const patch = {}
-  for (const key of ['dx', 'dy', 'width', 'height']) {
+  for (const key of ['dx', 'dy', 'width', 'height', 'rotate']) {
     if (state.selected.dataset.editKind === 'figure' && key === 'height') continue
+    if (key === 'rotate' && !isText(state.selected) && state.selected.dataset.editKind !== 'figure') continue
     const value = ui.geometry.elements[key].value
     if (value !== state.inspector.geometry[key]) patch[key] = value === '' ? null : Number(value)
   }
   if (isText(state.selected) && ui.geometry.elements.font.value !== state.inspector.font) patch.font = ui.geometry.elements.font.value === '' ? null : Number(ui.geometry.elements.font.value)
   if (state.selected.dataset.editKind === 'figure' && patch.width !== undefined) patch.height = null
+  const object = state.selected
+  if ((patch.width !== undefined || patch.height !== undefined) && !isFree(object)) {
+    const peers = flowPeers(object)
+    if (patch.width === null) {
+      object.style.width = ''
+      object.style.maxWidth = ''
+    } else if (patch.width !== undefined) preview({ width: patch.width }, object)
+    if (patch.height === null) object.style.height = ''
+    else if (patch.height !== undefined) object.style.height = `${patch.height}px`
+    savePinningPeers(object, patch, peers)
+    return
+  }
   save(patch)
 })
 ui.styles.addEventListener('submit', event => {
@@ -871,6 +1008,18 @@ ui.crop.addEventListener('submit', event => {
 })
 $('#reset-crop').addEventListener('click', () => { if (editable()) save({ crop: null, height: null }) })
 $('#reset-position').addEventListener('click', () => { if (editable()) save({ dx: null, dy: null }) })
+$('#wrap-around').addEventListener('change', event => {
+  if (!editable() || !textSelection()) return
+  const enabled = event.target.checked
+  saveFormatting({ wrap: enabled ? true : null })
+})
+$('#wrap-margin').addEventListener('change', event => {
+  if (!editable() || !textSelection()) return
+  const raw = event.target.value.trim()
+  const value = raw === '' ? null : Math.max(0, Math.min(200, Number(raw)))
+  if (value !== null && !Number.isFinite(value)) return
+  saveFormatting({ wrap_margin: value })
+})
 for (const button of document.querySelectorAll('[data-align]')) button.addEventListener('click', () => alignSelection(button.dataset.align))
 $('#align-target').addEventListener('change', updateAlignmentControls)
 $('#distribution-mode').addEventListener('change', () => {
@@ -961,7 +1110,19 @@ setInterval(async () => {
   try {
     const current = await request('/api/status')
     if (generation !== state.generation || hash !== state.deck.hash || state.busy || state.conflict || state.cropping || state.gesture || state.nudge) return
-    if (current.hash !== hash) showError(Object.assign(new Error('Source changed'), { code: 'CONFLICT' }))
+    if (current.hash !== hash) {
+      // A harness edit is already saved. Reload it when this page has nothing unsaved.
+      if (textDrafts.size || notesPanel.hasDrafts()) {
+        showError(Object.assign(new Error('Source changed'), { code: 'CONFLICT' }))
+        return
+      }
+      const id = state.selected?.dataset.editId
+      setBusy(true)
+      try {
+        await render(await request('/api/deck'), id)
+        if (!state.invalid) status('Deck updated')
+      } finally { setBusy(false) }
+    }
   } catch { /* Keep the current slide if the server is temporarily unavailable. */ }
 }, 2500)
 
@@ -1226,6 +1387,7 @@ ui.workspace.addEventListener('pointerdown', event => {
     ui.workspace.classList.add('is-panning')
     return
   }
+  if (comments.pointerDown(event)) return
   if (event.button !== 0 || event.target.closest('.editable-object, .deck-heading > h1, .moveable-control-box, .crop-layer')) return
   if (!canMutate()) return
   event.preventDefault(); event.stopImmediatePropagation()
@@ -1356,6 +1518,7 @@ async function openPresenter() {
 }
 async function startPresentation() {
   if (!canMutate()) return
+  comments.stop({ silent: true })
   const position = editorPosition()
   if (!await savePendingDrafts()) return
   state.presentation = position
@@ -1414,6 +1577,7 @@ $('#presentation-next').addEventListener('click', () => advancePresentation(1))
 ui.workspace.addEventListener('pointermove', revealPresentationControls)
 ui.workspace.addEventListener('click', event => { if (state.presenting && event.button === 0) advancePresentation(1) })
 document.addEventListener('keydown', event => {
+  if (comments.onKey(event)) return
   if (state.presenting) {
     if (['Escape', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', ' ', 'PageDown', 'PageUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault(); event.stopImmediatePropagation()
@@ -1430,6 +1594,36 @@ document.addEventListener('keydown', event => {
 }, true)
 document.addEventListener('keyup', event => { if (event.key === ' ') { state.space = false; document.body.classList.remove('space-pan') } })
 window.addEventListener('blur', () => { state.space = false; document.body.classList.remove('space-pan') })
+async function replaceDeck(kind) {
+  if ($('#new-deck').disabled) return
+  if (textDrafts.size || notesPanel.hasDrafts()) {
+    if (!window.confirm('This deck has unsaved text or notes drafts. Continue and discard those drafts?')) return
+  }
+  setBusy(true)
+  status(kind === 'new' ? 'Choose where to save the new deck…' : 'Choose a Markdown deck…')
+  try {
+    const result = await request(kind === 'new' ? '/api/new' : '/api/open', {})
+    if (result.cancelled) {
+      status('Cancelled')
+      return
+    }
+    textDrafts.clear()
+    notesPanel.clearDrafts()
+    state.conflict = false
+    document.body.classList.remove('conflicted')
+    ui.reload.hidden = true
+    state.page = 0
+    state.stage = 'all'
+    await render(result)
+    const name = result.sourcePath?.split(/[\\/]/).pop() ?? 'deck'
+    if (!result.editingError) status(kind === 'new' ? `Created ${name}` : `Opened ${name}`)
+  } catch (error) {
+    showError(error)
+  } finally { setBusy(false) }
+}
+$('#new-deck').addEventListener('click', () => replaceDeck('new'))
+$('#open-deck').addEventListener('click', () => replaceDeck('open'))
+
 $('#export-pdf').addEventListener('click', async () => {
   if (!canMutate()) return
   const position = editorPosition()
@@ -1462,6 +1656,7 @@ const layersPanel = createLayersPanel({
   },
   saveEdits: batchPositions, report: status
 })
+comments = createComments({ state, canMutate, mutate, currentSection, report: status })
 const colourPicker = createColourPicker({
   getDeck: () => state.deck,
   getAppearance: () => {

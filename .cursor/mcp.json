@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "marpres": {
+      "command": "node",
+      "args": ["editor/mcp.mjs"],
+      "env": {
+        "MARPRES_URL": "http://127.0.0.1:3030"
+      }
+    }
+  }
+}

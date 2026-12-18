@@ -60,7 +60,7 @@ section .image-line>img {object-fit:contain;min-height:0;}
 section .figure-slot {flex:1;min-height:0;min-width:0;container-type:size;display:flex;justify-content:var(--panel-align,center);align-items:var(--panel-valign,center);}
 section .figure-frame {position:relative;overflow:hidden;flex:none;width:min(100cqw,calc(100cqh * var(--crop-ratio)));height:auto;aspect-ratio:var(--crop-ratio);}
 section .figure-frame>img {position:absolute;display:block;max-width:none;max-height:none;object-fit:fill;pointer-events:none;}
-section .editable-object {position:relative;transform-origin:top left;}
+section .editable-object {position:relative;transform-origin:center center;}
 section .shape-frame {position:absolute;left:0;top:0;z-index:1;transform-origin:center center;line-height:0;}
 section .shape-frame>svg {display:block;overflow:visible;pointer-events:none;}
 section .stage-hidden,section .stage-hidden * {visibility:hidden!important;pointer-events:none!important;}

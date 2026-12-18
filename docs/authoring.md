@@ -236,8 +236,8 @@ Marpres uses a 1280 × 720 slide canvas. `dx` and `dy` are slide-pixel adjustmen
 | Object | Coordinate meaning |
 | --- | --- |
 | Normal layout object | Offset from its position after automatic layout |
-| Top-level text with `position=absolute` | X/Y from the slide origin |
-| Figure with `position=absolute` | X/Y from the slide origin |
+| Top-level text with `position=absolute` | X/Y of its unrotated frame from the slide origin |
+| Figure with `position=absolute` | X/Y of its unrotated frame from the slide origin |
 | Shape | X/Y of its unrotated frame from the slide origin |
 | Absolute text nested in a positioned box | X/Y relative to that parent box |
 
@@ -247,15 +247,17 @@ A free annotation.
 :::
 ```
 
-Free objects leave the main layout flow. Moving a normal panel object keeps its panel membership and reserves its original flow space. Large manual offsets can move it outside the panel or slide. After a substantial content change, **Reset layout offsets** returns a layout object to its automatic position. The corresponding action for a free object moves it to its origin.
+Free objects leave the main layout flow. Moving a normal panel object keeps its panel membership and reserves its original flow space. Resizing one keeps the other objects where they appear: the change in reserved space is absorbed by their offsets, and one undo puts them all back. Large manual offsets can move it outside the panel or slide. After a substantial content change, **Reset layout offsets** returns a layout object to its automatic position. The corresponding action for a free object moves it to its origin.
 
-Shared geometry options are `dx`, `dy`, `width`, `height`, `stage`, and `layer`, subject to each object kind. Width/height range from 1 to 10000, and offsets from −10000 to 10000. Figures derive height instead. `layer` is an integer from −99 to 99; higher values draw above lower ones within their stacking context. The inspector offers **To front**, **Forward**, **Backward**, and **To back**. Each move is saved to Markdown and is one undo operation.
+Shared geometry options are `dx`, `dy`, `width`, `height`, `rotate`, `stage`, and `layer`, subject to each object kind. Width/height range from 1 to 10000, and offsets from −10000 to 10000. Figures derive height instead. `rotate` is clockwise degrees from −360 to 360, about the centre of the unrotated frame. It applies to text boxes, captions, references, figures, and shapes. Select one object and drag its rotation handle, or type the angle. Text and images use **Size & position**; shapes use the shape toolbar. Cropping a turned image edits the upright frame and keeps the angle. `layer` is an integer from −99 to 99; higher values draw above lower ones within their stacking context. The inspector offers **To front**, **Forward**, **Backward**, and **To back**. Each move is saved to Markdown and is one undo operation.
 
 ### Selecting and ordering layers
 
 Choose **Layers** at the top of the right inspector to see every editable object on the current slide, ordered from front to back. Click a row to select an object even when another object completely covers it. Shift-click (or Cmd/Ctrl-click) rows to add or remove objects from the selection. Up/Down and Home/End navigate the list without moving objects on the canvas; **Format** returns to the selected object's properties.
 
 **To front** and **To back** move the selection to an edge of its stack. **Forward** and **Backward** cross one neighboring object. Multi-selection preserves the selected objects' internal order. Indented children move within their parent; reordering never changes their geometry or layout membership. Selecting an object hidden by the current reveal preview switches the preview to All without changing authored reveal stages.
+
+Check **Wrap around** in **Arrange** (below the layer buttons) on a text box to write `wrap=true` (and optional `wrap_margin` in pixels, 0–200, default `16`). While enabled, the four layer-order buttons are disabled for that text box and its text flows tightly around the visible pixels of overlapping visible images and shapes—including on both sides when an obstacle sits in the middle—regardless of stacking depth.
 
 ### Inserting into a panel
 
@@ -289,7 +291,7 @@ Distribution needs at least three objects. Choose **Equal gaps** for equal edge-
 :::
 ```
 
-Keep the shape body empty. `rotate` is a clockwise angle in degrees, from −360 to 360, about the shape's centre. `stroke` and `fill` accept hex colours; `fill=none` makes the interior transparent. `stroke_width` ranges from 0.1 to 40. Open lines, connectors, brackets, and braces ignore fill.
+Keep the shape body empty. `rotate` turns the shape about its centre. Text and figures use the same option. `stroke` and `fill` accept hex colours; `fill=none` makes the interior transparent. `stroke_width` ranges from 0.1 to 40. Open lines, connectors, brackets, and braces ignore fill.
 
 The gallery and source use the same shape names:
 
@@ -390,6 +392,12 @@ External file edits trigger a source conflict. Save the external edit, choose **
 | Leave Preview | Escape |
 
 The fine grid is a visual guide. Optional snapping uses object and layout guides. There is no automatic collision avoidance, semantic connector routing, direct rich-text editing inside the slide, or editable PowerPoint/Keynote export. See [compatibility](compatibility.md) for renderer boundaries and the [presenter guide](presenter.md) for two-screen talks.
+
+## Comments
+
+**Comment** in the editor toolbar turns on comment mode. Click anywhere on the current slide to start a note at that spot. Enter or the Comment button posts it. Escape, or Cancel on a blank note, leaves nothing in the deck. Comment mode stays on until you press Done or Escape with no note open. Pins show only while comment mode is on, and they are not part of the presented or exported slides.
+
+A posted comment is stored in the Markdown as an HTML comment, with the slide, the point in slide pixels, and the editable object under the click when there was one. A harness reading the deck can see those comments and mark one resolved, with an optional reply, after making the change. Register that harness with the [MCP server](../README.md#mcp-server).
 
 ## Presenter mode and notes
 
