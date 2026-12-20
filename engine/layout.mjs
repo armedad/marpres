@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { imageSize } from 'image-size'
 import { readEditOptions, fontFamilyCSS } from './edit-options.mjs'
-import { renderShapeSVG } from './shapes.mjs'
+import { renderShapeSVG, maskDataURI } from './shapes.mjs'
 import { paletteVariables } from './design-system.mjs'
 
 const names = ['panel','col','figure','box','caption','ref','top','bottom','footer','shape']
@@ -104,8 +104,14 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
           try {size=imageSize(readFileSync(resolve(baseDir,decodeURIComponent(src))))} catch {report('image-dimensions',`Cannot read dimensions for '${src}'. Use a local image in figure blocks.`,token);size={width:1,height:1}}
           const ratio=size.width*crop[2]/(size.height*crop[3]),meta=metadata(token,'figure',{crop},inheritedStage)
           meta.styles.push(`--crop-ratio:${ratio}`)
+          let maskAttrs=''
+          if(meta.saved.mask) {
+            const uri=maskDataURI(meta.saved.mask,ratio)
+            meta.styles.push(`-webkit-mask-image:url("${uri}")`,`mask-image:url("${uri}")`,'-webkit-mask-size:100% 100%','mask-size:100% 100%','-webkit-mask-repeat:no-repeat','mask-repeat:no-repeat')
+            maskAttrs=` data-mask="${esc(meta.saved.mask)}" data-mask-src="${esc(uri)}"`
+          }
           const [l,t,w,h]=crop
-          const frame=raw(`<div class="figure-frame${meta.editable?' editable-object':''}"${meta.attrs} style="${esc(meta.styles.join(';'))}"><img src="${esc(src)}" alt="${esc(img.content)}" draggable="false" style="width:${10000/w}%;height:${10000/h}%;left:${-100*l/w}%;top:${-100*t/h}%"></div>`)
+          const frame=raw(`<div class="figure-frame${meta.editable?' editable-object':''}"${meta.attrs}${maskAttrs} style="${esc(meta.styles.join(';'))}"><img src="${esc(src)}" alt="${esc(img.content)}" draggable="false" style="width:${10000/w}%;height:${10000/h}%;left:${-100*l/w}%;top:${-100*t/h}%"></div>`)
           if(meta.saved.position==='absolute'){shapeFrames.push(frame);return []}
           return wrap('div','class="figure-slot"',[frame])
         }

@@ -610,7 +610,18 @@ function refreshInspector() {
     state.inspector.shapeDirty = new Set()
   }
   ui.crop.hidden = !figure
-  if (figure) ['left', 'top', 'width', 'height'].forEach((key, index) => { ui.crop.elements[key].value = (options.crop ?? [0, 0, 100, 100])[index] })
+  if (figure) {
+    ;['left', 'top', 'width', 'height'].forEach((key, index) => { ui.crop.elements[key].value = (options.crop ?? [0, 0, 100, 100])[index] })
+    const activeMask = options.mask || ''
+    const label = activeMask ? maskLabels.get(activeMask) || activeMask : 'None'
+    $('#mask-current-label').textContent = label
+    $('#clear-mask').hidden = !activeMask
+    $('#start-direct-crop').textContent = activeMask ? 'Edit mask & crop' : 'Crop on slide'
+    for (const btn of document.querySelectorAll('.mask-choice')) btn.setAttribute('aria-pressed', String(btn.dataset.maskShape === activeMask))
+  } else {
+    $('#mask-picker').hidden = true
+    $('#mask-menu-toggle').setAttribute('aria-expanded', 'false')
+  }
 }
 
 function flowPeers(object) {
@@ -738,7 +749,10 @@ const cropEditor = createCropEditor({
     updateControls()
     updateHistory()
     if (active) {
-      status('Cropping · drag image or crop handles, then Apply')
+      const masked = cropEditor.masked
+      $('#crop-session-title').textContent = masked ? 'Edit mask & crop' : 'Crop image'
+      $('#crop-session-help').textContent = masked ? 'Drag to pan. Blue handles resize the mask; purple corners resize the image.' : 'Drag to pan. Blue handles resize the crop; purple corners resize the image.'
+      status(masked ? 'Editing mask · blue handles resize mask, purple corners resize image, then Apply' : 'Cropping · blue handles resize crop, purple corners resize image, then Apply')
       $('#crop-session').scrollIntoView({ block: 'nearest' })
     }
   },
@@ -1006,7 +1020,19 @@ ui.crop.addEventListener('submit', event => {
   event.preventDefault()
   if (editable()) save({ crop: ['left', 'top', 'width', 'height'].map(key => Number(ui.crop.elements[key].value)), height: null })
 })
-$('#reset-crop').addEventListener('click', () => { if (editable()) save({ crop: null, height: null }) })
+$('#reset-crop').addEventListener('click', () => { if (editable()) save({ crop: null, mask: null, height: null }) })
+$('#clear-mask').addEventListener('click', () => {
+  if (!editable() || state.selected?.dataset.editKind !== 'figure') return
+  $('#mask-picker').hidden = true
+  $('#mask-menu-toggle').setAttribute('aria-expanded', 'false')
+  save({ mask: null })
+})
+$('#mask-menu-toggle').addEventListener('click', () => {
+  const picker = $('#mask-picker')
+  const open = picker.hidden
+  picker.hidden = !open
+  $('#mask-menu-toggle').setAttribute('aria-expanded', String(open))
+})
 $('#reset-position').addEventListener('click', () => { if (editable()) save({ dx: null, dy: null }) })
 $('#wrap-around').addEventListener('change', event => {
   if (!editable() || !textSelection()) return
@@ -1233,9 +1259,53 @@ $('#shape-menu-toggle').addEventListener('click', () => {
 })
 $('#close-shapes').addEventListener('click', closeShapes)
 document.addEventListener('pointerdown', event => { if (!event.target.closest('#shape-gallery, #shape-menu-toggle')) closeShapes() })
+const maskLabels = new Map()
+async function applyMask(shapeType) {
+  if (!editable() || state.selected?.dataset.editKind !== 'figure') return
+  const object = state.selected
+  const frame = frameOf(object)
+  const options = optionsOf(object)
+  const crop = options.crop ?? [0, 0, 100, 100]
+  const uncropped = crop[0] === 0 && crop[1] === 0 && crop[2] === 100 && crop[3] === 100
+  const img = frame.querySelector('img')
+  const patch = { mask: shapeType }
+  $('#mask-picker').hidden = true
+  $('#mask-menu-toggle').setAttribute('aria-expanded', 'false')
+  if (uncropped && img?.naturalWidth && img.naturalHeight && Math.abs(img.naturalWidth - img.naturalHeight) > 0.5) {
+    const nw = img.naturalWidth, nh = img.naturalHeight
+    const rect = unrotatedFrameRect(frame)
+    const peers = flowPeers(object)
+    if (nw > nh) {
+      const wPct = round((nh / nw) * 100)
+      const leftPct = round((100 - wPct) / 2)
+      const newWidth = round(rect.width * (nh / nw))
+      patch.crop = [leftPct, 0, wPct, 100]
+      patch.width = newWidth
+      patch.height = null
+      frame.style.setProperty('--crop-ratio', '1')
+      preview({ width: newWidth }, object)
+      const current = unrotatedFrameRect(frame)
+      patch.dx = round((options.dx ?? 0) + rect.left + (rect.width - newWidth) / 2 - current.left)
+      patch.dy = round((options.dy ?? 0) + rect.top - current.top)
+    } else {
+      const hPct = round((nw / nh) * 100)
+      const topPct = round((100 - hPct) / 2)
+      patch.crop = [0, topPct, 100, hPct]
+      patch.height = null
+      frame.style.setProperty('--crop-ratio', '1')
+      const current = unrotatedFrameRect(frame)
+      patch.dx = round((options.dx ?? 0) + rect.left - current.left)
+      patch.dy = round((options.dy ?? 0) + rect.top + (rect.height - current.height) / 2 - current.top)
+    }
+    await savePinningPeers(object, patch, peers)
+    return
+  }
+  await save(patch, object.dataset.editId)
+}
+
 async function loadShapes() {
   try {
-    const { groups } = await request('/api/shapes')
+    const { groups, maskGroups = [] } = await request('/api/shapes')
     $('#shape-type').replaceChildren()
     $('#shape-groups').replaceChildren(...groups.map(group => {
       const section = document.createElement('section'), title = document.createElement('h3'), grid = document.createElement('div')
@@ -1264,6 +1334,30 @@ async function loadShapes() {
       section.append(title, grid)
       return section
     }))
+    maskLabels.clear()
+    $('#mask-groups').replaceChildren(...maskGroups.map(group => {
+      const section = document.createElement('div'), title = document.createElement('h4'), grid = document.createElement('div')
+      section.className = 'mask-group'
+      title.textContent = group.name
+      grid.className = 'mask-grid'
+      for (const shape of group.shapes) {
+        maskLabels.set(shape.type, shape.label)
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'mask-choice'
+        button.dataset.maskShape = shape.type
+        button.title = shape.label
+        button.setAttribute('aria-label', `Mask with ${shape.label.toLowerCase()}`)
+        button.setAttribute('aria-pressed', 'false')
+        button.innerHTML = shape.svg
+        button.querySelector('svg')?.setAttribute('aria-hidden', 'true')
+        button.addEventListener('click', () => applyMask(shape.type))
+        grid.append(button)
+      }
+      section.append(title, grid)
+      return section
+    }))
+    if (state.selected?.dataset.editKind === 'figure') refreshInspector()
   } catch (error) { status(`Shapes could not be loaded: ${error.message}`, 'error') }
 }
 

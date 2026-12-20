@@ -23,18 +23,15 @@ export function createWrapLayout() {
     return angle
   }
 
-  function svgToImage(svg, onLoad) {
-    const clone = svg.cloneNode(true)
-    if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-    const markup = new XMLSerializer().serializeToString(clone)
-    let entry = svgCache.get(markup)
+  function uriToImage(uri, onLoad) {
+    let entry = svgCache.get(uri)
     if (entry) {
-      if (!entry.ready && onLoad) entry.waiters.push(onLoad)
+      if (!entry.ready && !entry.failed && onLoad) entry.waiters.push(onLoad)
       return entry
     }
     const img = new Image()
     entry = { img, ready: false, failed: false, waiters: onLoad ? [onLoad] : [] }
-    svgCache.set(markup, entry)
+    svgCache.set(uri, entry)
     const finish = ok => {
       entry.ready = ok
       entry.failed = !ok
@@ -43,9 +40,16 @@ export function createWrapLayout() {
     }
     img.onload = () => finish(true)
     img.onerror = () => finish(false)
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup)
+    img.src = uri
     if (img.complete && img.naturalWidth > 0) finish(true)
     return entry
+  }
+
+  function svgToImage(svg, onLoad) {
+    const clone = svg.cloneNode(true)
+    if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    const markup = new XMLSerializer().serializeToString(clone)
+    return uriToImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup), onLoad)
   }
 
   function ensureOriginal(box) {
@@ -153,9 +157,26 @@ export function createWrapLayout() {
       c.rect(0, 0, ow, oh)
       c.clip()
 
+      const applyMask = () => {
+        const maskSrc = obs.dataset.maskSrc
+        if (!maskSrc) return
+        let resolveMask
+        const entry = uriToImage(maskSrc, () => resolveMask?.())
+        if (!entry.ready && !entry.failed) {
+          onPending(new Promise(resolve => { resolveMask = resolve }))
+          return
+        }
+        if (entry.ready) {
+          c.globalCompositeOperation = 'destination-in'
+          c.drawImage(entry.img, 0, 0, ow, oh)
+          c.globalCompositeOperation = 'source-over'
+        }
+      }
+
       if (fallbackOnly) {
         c.fillStyle = '#000'
         c.fillRect(0, 0, ow, oh)
+        applyMask()
         c.restore()
         return
       }
@@ -182,6 +203,7 @@ export function createWrapLayout() {
           const sw = (crop[2] / 100) * nw, sh = (crop[3] / 100) * nh
           c.drawImage(img, sx, sy, sw, sh, 0, 0, ow, oh)
         }
+        applyMask()
       } else if (obs.tagName === 'IMG') {
         if (!obs.complete || !obs.naturalWidth) {
           if (!obs.complete) {

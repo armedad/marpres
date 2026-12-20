@@ -229,6 +229,10 @@ Double-click a figure to enter crop mode. Drag a handle to change the visible re
 
 Crop figures require local PNG, JPEG, SVG, GIF, or WebP files. Ordinary Markdown can display remote images, but remote URLs cannot supply measured crop figures. **Image** imports a local file of at most 10 MB into `figures/imported/` beside the deck, using a content-based filename and a relative Markdown reference. Identical images share a stored copy. Deleting the figure or undoing its insertion leaves that asset available for redo. See [image management](assets.md) for folder layout, sharing, and cleanup.
 
+### Image masks
+
+Under **Crop & mask**, choose any closed shape (such as `star`, `ellipse`, `heart`, or `rounded-rect`) to clip a figure to its crop window without drawing a stroke (`mask=star` in Markdown). On an uncropped non-square image, applying a mask starts as a centered 1:1 square; switching masks keeps the current crop window. Open **Edit mask & crop** (or double-click the image) to pan the photo, resize the mask with the blue handles (hold **Shift** on a corner to lock ratio), or resize the underlying photo with the purple corner handles. Masked figures rotate and scale together as one object, and text with **Wrap around** flows tightly around the masked outline.
+
 ## Layout offsets and free placement
 
 Marpres uses a 1280 × 720 slide canvas. `dx` and `dy` are slide-pixel adjustments, with positive X moving right and positive Y moving down.
