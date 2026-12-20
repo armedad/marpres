@@ -185,9 +185,9 @@ For a compact image group, use `pack=center` and an explicit figure width. `_gap
 ## Text, typography, and math
 
 ```markdown
-::: box id=important-note width=480 font=28 font_family="Georgia, serif" bold=true color=#6546a5 align=left
+::: box id=important-note width=480 height=260 font=28 font_family="Georgia, serif" bold=true color=#6546a5 align=justify line_height=1.4 space_after=8 valign=center padding=12,16,12,16
 A paragraph with **emphasis**, *italics*, ~~strikethrough~~,
-<u>underlining</u>, and $x^2$.
+<u>underlining</u>, H<sub>2</sub>O, <mark style="background:#fff0b3">highlighted words</mark>, and $x^2$.
 
 $$
 E = mc^2
@@ -203,13 +203,22 @@ $$
 | `font_family` | Comma-separated CSS font family names; quote stacks containing spaces |
 | `bold`, `italic`, `underline`, `strike` | `true` or `false` |
 | `color` | `#rgb` or `#rrggbb` |
-| `align` | `left`, `center`, `right` |
+| `highlight` | `#rgb`, `#rrggbb`, or `none`: background behind the text runs |
+| `align` | `left`, `center`, `right`, `justify` |
+| `letter_spacing` | Character spacing in pixels, -20–100 |
+| `caps` | `none`, `upper`, `lower`, `title`, `small-caps`; changes display only, not the source text |
+| `line_height` | Line spacing as a multiple of the font size, 0.5–5 |
+| `space_before`, `space_after` | Pixels added before and after each paragraph, 0–400 |
+| `valign` | `top`, `center`, `bottom`: text position inside a box with a `height` |
+| `padding` | Inner margins in pixels, 0–200: one value, or `top,right,bottom,left` |
+| `background` | `#rgb` or `#rrggbb`: fill behind the whole text box |
+| `background_opacity` | 0–100, default 100; 0 is fully transparent |
 
 Omit an option to inherit it from the deck or surrounding layout. Omit `height` for natural text height. The GUI displays effective fonts and sizes; changing width or position preserves inherited typography and unpinned height. **Reset style** removes local text-style overrides.
 
-Fonts come from the machine rendering the deck, with normal browser fallback. A family stack names preferences; it does not guarantee that every glyph uses the first face. Math retains its mathematical typesetting.
+Fonts come from the machine rendering the deck, with normal browser fallback. A family stack names preferences; it does not guarantee that every glyph uses the first face. A deck opened on another computer uses that computer's fonts. Math retains its mathematical typesetting.
 
-In the GUI, **Text** creates a text box. Double-click a text object to focus **Edit text**, write Markdown, and choose **Apply text**. Select words in that editor to format only those words. Whole-block formatting is available in the horizontal toolbar. Drafts survive changing selection, navigating slides, and saving geometry or styles.
+In the GUI, **Text** creates a text box. Double-click a text object to focus **Edit text**, write Markdown, and choose **Apply text**. Select words in that editor to format only those words: bold, italic, underline, strikethrough, superscript, subscript, and highlight colour. Whole-block formatting is available in the horizontal toolbar: the font picker lists the deck's theme fonts, recently used fonts, and every font installed on this computer, each shown in its own face; type a name and press Enter to use a font that is not listed. Beside it are font size presets, grow and shrink buttons (Ctrl+Shift+> and Ctrl+Shift+<), text and highlight colours, and alignment. The **Text format** section of the inspector sets text and background colours (with background opacity), character spacing, case, line spacing, paragraph spacing, vertical alignment, and margins. Drafts survive changing selection, navigating slides, and saving geometry or styles.
 
 ## Figures and cropping
 
@@ -232,6 +241,47 @@ Crop figures require local PNG, JPEG, SVG, GIF, or WebP files. Ordinary Markdown
 ### Image masks
 
 Under **Crop & mask**, choose any closed shape (such as `star`, `ellipse`, `heart`, or `rounded-rect`) to clip a figure to its crop window without drawing a stroke (`mask=star` in Markdown). On an uncropped non-square image, applying a mask starts as a centered 1:1 square; switching masks keeps the current crop window. Open **Edit mask & crop** (or double-click the image) to pan the photo, resize the mask with the blue handles (hold **Shift** on a corner to lock ratio), or resize the underlying photo with the purple corner handles. Masked figures rotate and scale together as one object, and text with **Wrap around** flows tightly around the masked outline.
+
+### Image captions
+
+A caption is a text box linked to an image with `caption_for`. A linked caption moves, rotates, and changes layer with its image, and it always draws above it:
+
+```markdown
+::: figure id=harbor position=absolute dx=360 dy=140 width=400
+![Harbor at dawn](figures/harbor.jpg)
+:::
+
+::: caption id=harbor-credit caption_for=harbor anchor=embed-bottom-right background=#000000 background_opacity=50 color=#ffffff
+Photo: R. Lee
+:::
+
+::: caption id=harbor-title caption_for=harbor
+Harbor at dawn
+:::
+```
+
+`anchor` sets where the caption sits. The default is `below-center`.
+
+- **Outside:** `above-left`, `above-center`, `above-right`, `below-left`, `below-center`, `below-right`. These sit `caption_inset` pixels (default 8) beyond the image's visible frame. When the image is rotated, they stay upright and clear its rotated bounding box.
+- **Embedded:** `embed-top-…`, `embed-middle-…`, and `embed-bottom-…`, each `-left`, `-center`, or `-right`. These sit `caption_inset` pixels inside the edge and turn with the image.
+
+`caption_rotate` overrides that turning. With `caption_rotate=true`, an outside caption turns with the image and sits just beyond the matching edge of the turned frame. With `caption_rotate=false`, an embedded caption keeps its corner or edge point on the turned image but its text stays upright. In the editor this is the **Rotate with image** checkbox under the anchor picker.
+
+An image can have several captions, but no two can share an anchor. `caption_width` is `match` (the image's width, the default outside), `hug` (the text's width, the default when embedded), or `fixed` (the caption's `width`, and `height` if set). With `match` or `hug`, the caption's height fits its text and any saved `width` or `height` is ignored; choosing either in the editor removes them. Font sizes do not change when the image is resized.
+
+A caption is still a text box, so its text colour, background, and margins are set the same way as any other text (see [Text, typography, and math](#text-typography-and-math)). An embedded caption has 6 px margins unless you set `padding`, so a background does not touch the words.
+
+A caption appears with its image's stage by default. Give it a later `stage` to reveal it afterwards; an earlier stage is ignored and the build reports a warning. Captions follow the visible crop and mask frame. A link to an image on another slide, or a second caption on a used anchor, is reported, and that text renders as a normal box. In a panel, a `below-center` caption on a flow figure uses the panel's caption track as before; other anchors attach to the image.
+
+In the editor, select an image to see its **Captions** in the inspector:
+
+- **Add caption** offers **New text box**, or any unlinked text box on the slide.
+- **Edit** opens the anchor picker, width, inset, and stage. Changes show on the slide as you make them; **Apply** saves them, and **Cancel** or Escape puts the caption back.
+- **×** unlinks a caption and leaves it as a free text box where it was.
+
+Drag a caption to snap it to the nearest free anchor. Resizing it sets a fixed width. Arrow keys, alignment, and the Layers order act on the image rather than on its captions; in the Layers list, captions are indented under their image. Deleting a captioned image asks each time whether to delete its captions too or keep them as free text boxes.
+
+HTML export writes the image as a `<figure>` with the first caption as its `<figcaption>`; further captions are linked with `aria-describedby`.
 
 ## Layout offsets and free placement
 

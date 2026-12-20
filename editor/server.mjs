@@ -10,6 +10,7 @@ import { readComments, applyComment } from './comments.mjs'
 import { PresentationStore } from './presentation-store.mjs'
 import { blankDeckSource } from './blank-deck.mjs'
 import { pickMarkdownFile } from './file-dialog.mjs'
+import { listInstalledFonts } from './fonts.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const maxBodyBytes = 16 * 1024 * 1024
@@ -34,6 +35,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
   const openDialog = dialogs?.open ?? (options => pickMarkdownFile({ ...options, mode: 'open' }))
   const saveDialog = dialogs?.save ?? (options => pickMarkdownFile({ ...options, mode: 'save' }))
   await store.read()
+  listInstalledFonts()
   const renderFile = renderer ?? (await import('../scripts/render.mjs')).renderFile
   const token = randomBytes(32).toString('hex')
   let serial = Promise.resolve()
@@ -190,6 +192,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
       const presentation = /^\/api\/presentation\/([a-f\d-]+)$/.exec(url.pathname)
       if (presentation) return respond(response, 200, presentations.get(presentation[1], url.searchParams.get('role'), request.headers['x-presenter-key']))
       if(url.pathname==='/api/shapes'){const s=await import('../engine/shapes.mjs');return respond(response,200,{groups:s.shapeGroups,maskGroups:s.maskShapeGroups})}
+      if(url.pathname==='/api/fonts')return respond(response,200,await listInstalledFonts())
       const imageAsset=/^\/api\/assets\/([a-f\d]{64})$/.exec(url.pathname)
       if(imageAsset) {
         const asset=imageAssets.get(imageAsset[1])
@@ -211,6 +214,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
         '/crop-editor.js': ['crop-editor.js', 'text/javascript; charset=utf-8'],
         '/client.css': ['web/client.css', 'text/css; charset=utf-8'],
         '/wrap.js': ['../scripts/wrap.mjs', 'text/javascript; charset=utf-8'],
+        '/caption-style.js': ['../engine/caption-style.mjs', 'text/javascript; charset=utf-8'],
         '/presenter/wrap.mjs': ['../scripts/wrap.mjs', 'text/javascript; charset=utf-8'],
         '/vendor/moveable.min.js': ['../node_modules/moveable/dist/moveable.min.js', 'text/javascript; charset=utf-8']
       }

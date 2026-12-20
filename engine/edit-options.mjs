@@ -1,11 +1,16 @@
 import { shapeTypes, maskShapeTypes } from './shapes.mjs'
 // Shared typed options for authored fences and guarded editor mutations.
-export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],height:[1,10000],font:[1,400],rotate:[-360,360],stroke_width:[0.1,40],stage:[0,99],layer:[-99,99],wrap_margin:[0,200]}
-const bools=new Set(['bold','italic','underline','strike','wrap'])
-const textKeys=new Set(['font','font_family','bold','italic','underline','strike','color','align','wrap','wrap_margin'])
+export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],height:[1,10000],font:[1,400],rotate:[-360,360],stroke_width:[0.1,40],stage:[0,99],layer:[-99,99],wrap_margin:[0,200],letter_spacing:[-20,100],line_height:[0.5,5],space_before:[0,400],space_after:[0,400],caption_inset:[0,200],background_opacity:[0,100]}
+const bools=new Set(['bold','italic','underline','strike','wrap','caption_rotate'])
+// Outside anchors sit above or below the image; embedded anchors form a 3x3 grid inside it.
+export const captionAnchors=['above-left','above-center','above-right','below-left','below-center','below-right',...['top','middle','bottom'].flatMap(row=>['left','center','right'].map(column=>`embed-${row}-${column}`))]
+export const captionKeys=['caption_for','anchor','caption_width','caption_inset','caption_rotate']
+export const textEnums={align:['left','center','right','justify'],caps:['none','upper','lower','title','small-caps'],valign:['top','center','bottom'],anchor:captionAnchors,caption_width:['match','hug','fixed']}
+const textKeys=new Set(['font','font_family','bold','italic','underline','strike','color','align','wrap','wrap_margin','letter_spacing','line_height','space_before','space_after','caps','highlight','valign','padding','background','background_opacity',...captionKeys])
 const shapeKeys=new Set(['shape','stroke','stroke_width','fill'])
 const rotatableKinds=new Set(['shape','figure','box','caption','ref'])
-export const optionKeys=new Set([...Object.keys(optionRanges),...bools,'font_family','color','align','shape','stroke','fill','crop','mask','position'])
+export const optionKeys=new Set([...Object.keys(optionRanges),...bools,'font_family','color','align','shape','stroke','fill','crop','mask','position','caps','highlight','valign','padding','background',...captionKeys])
+const paddingMax=200
 const textKinds=new Set(['box','caption','ref'])
 export function normalizeEditPatch(patch,kind) {
  if(!patch||typeof patch!=='object'||Array.isArray(patch))throw new Error('Invalid edit patch.')
@@ -33,17 +38,25 @@ export function normalizeEditPatch(patch,kind) {
    const c=value.map(v=>Number(v.toFixed(4)))
    if(c[2]<=0||c[3]<=0||c[0]+c[2]>100||c[1]+c[3]>100)throw new Error('Invalid crop. The rounded rectangle must have positive size and fit inside the image (0–100%).')
    out[key]=c
+  } else if(key==='padding') {
+   const sides=typeof value==='number'?[value]:value
+   if(!Array.isArray(sides)||![1,4].includes(sides.length)||sides.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<0||v>paddingMax))throw new Error(`Invalid padding. Use one number or four numbers (top, right, bottom, left) from 0 to ${paddingMax}.`)
+   const p=sides.map(v=>Number(v.toFixed(4)))
+   out[key]=p.length===1||p.every(v=>v===p[0])?p[0]:p
   } else if(key==='font_family') {
    if(typeof value!=='string'||value.length>256||!value.trim())throw new Error('Invalid font family.')
    const family=value.replace(/["']/g,'').trim()
    if(!/^[\p{L}\p{N} _,-]+$/u.test(family)||family.split(',').some(v=>!v.trim()))throw new Error('Invalid font family. Use font names separated by commas.')
    out[key]=family
-  } else if(['color','stroke','fill'].includes(key)) {
-   if(key==='fill'&&value==='none'){out[key]=value;continue}
+  } else if(key==='caption_for') {
+   if(typeof value!=='string'||!/^[A-Za-z][\w-]*$/.test(value))throw new Error('Invalid caption_for. Use the id of a figure on the same slide.')
+   out[key]=value
+  } else if(['color','stroke','fill','highlight','background'].includes(key)) {
+   if(['fill','highlight','background'].includes(key)&&value==='none'){out[key]=value;continue}
    if(typeof value!=='string'||!/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value))throw new Error(`Invalid ${key}. Use a hex colour.`)
    out[key]=(value.length===4?'#'+[...value.slice(1)].map(c=>c+c).join(''):value).toLowerCase()
   } else {
-   const allowed=key==='align'?['left','center','right']:key==='position'?['flow','absolute']:key==='mask'?maskShapeTypes:shapeTypes
+   const allowed=Object.hasOwn(textEnums,key)?textEnums[key]:key==='position'?['flow','absolute']:key==='mask'?maskShapeTypes:shapeTypes
    if(!allowed.includes(value))throw new Error(`Invalid ${key}: ${value}`)
    out[key]=value
   }
@@ -58,9 +71,21 @@ export function readEditOptions(raw,kind) {
   if(Object.hasOwn(optionRanges,key))value=Number(rawValue)
   else if(bools.has(key))value=rawValue==='true'?true:rawValue==='false'?false:rawValue
   else if(key==='crop')value=String(rawValue).split(',').map(Number)
+  else if(key==='padding')value=typeof rawValue==='number'||Array.isArray(rawValue)?rawValue:String(rawValue).split(',').map(v=>v.trim()===''?NaN:Number(v))
   try{Object.assign(options,normalizeEditPatch({[key]:value},kind))}catch(error){errors.push({key,message:error.message})}
  }
  return {options,errors}
+}
+
+// A text box background: a hex colour at an opacity from 0 (clear) to 100 (solid, the default).
+export function backgroundCSS(colour,opacity=100) {
+ if(!colour||colour==='none'||!opacity)return ''
+ const [r,g,b]=[1,3,5].map(i=>Number.parseInt(colour.slice(i,i+2),16))
+ return opacity>=100?colour:`rgba(${r},${g},${b},${Number((opacity/100).toFixed(4))})`
+}
+
+export function paddingCSS(value) {
+ return (Array.isArray(value)?value:[value]).map(v=>`${v}px`).join(' ')
 }
 
 // Font families are strings in CSS, except its generic-family keywords.

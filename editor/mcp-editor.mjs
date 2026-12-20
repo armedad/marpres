@@ -30,8 +30,8 @@ export class MarpresEditor {
     return this.#mutate('/api/content', { id, content })
   }
 
-  async insertText(slide, content, panel) {
-    return this.#mutate('/api/insert', { slide, kind: 'box', content, ...panelField(panel) })
+  async insertText(slide, content, panel, { captionFor, anchor } = {}) {
+    return this.#mutate('/api/insert', { slide, kind: 'box', content, ...panelField(panel), ...(captionFor ? { caption_for: captionFor, ...(anchor ? { anchor } : {}) } : {}) })
   }
 
   async insertShape(slide, shape) {
@@ -43,8 +43,8 @@ export class MarpresEditor {
     return this.#mutate('/api/image', { slide, name: image.name, data: image.data, ...panelField(panel) })
   }
 
-  async deleteObject(id) {
-    return this.#mutate('/api/delete', { id })
+  async deleteObject(id, captions) {
+    return this.#mutate('/api/delete', { id, ...(captions ? { captions } : {}) })
   }
 
   async editSlide(action, slide, title) {

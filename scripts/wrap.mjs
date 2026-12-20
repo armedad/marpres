@@ -195,7 +195,7 @@ export function createWrapLayout() {
         } else {
           let crop = [0, 0, 100, 100]
           try {
-            const opts = JSON.parse(obs.dataset.editOptions || '{}')
+            const opts = JSON.parse(obs.dataset.editOptions || obs.closest('.caption-group')?.dataset.editOptions || '{}')
             if (Array.isArray(opts.crop) && opts.crop.length === 4) crop = opts.crop
           } catch {}
           const nw = img.naturalWidth, nh = img.naturalHeight
@@ -523,6 +523,10 @@ export function createWrapLayout() {
     layer.className = 'marpres-wrap-layer'
     layer.style.position = 'relative'
     layer.style.width = '100%'
+    // The obstacle mask is measured from the top, so wrapped text ignores
+    // vertical alignment and paragraph-spacing margins on the box's children.
+    layer.style.margin = '0'
+    layer.style.flex = '1 0 auto'
 
     let cursorY = 0
     let prevMarginBottom = 0

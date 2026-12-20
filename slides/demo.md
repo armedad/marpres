@@ -11,19 +11,19 @@ math: mathjax
 ## A source you can read. A canvas you can shape.
 
 :::: panel id=cover-message-panel align=left valign=center
-::: box id=cover-headline font=48
+::: box id=cover-headline font=48 dx=9.2111 dy=178.0564 width=662.2188 height=243.7743
 Build the story.
 
 Fine-tune the slide.
 :::
 
-::: box id=cover-description
+::: box id=cover-description dx=109.0057 dy=-220.3177 width=826.461 height=250.7261 wrap=true font_family="Comic Sans MS"
 Write Markdown, shape the layout, then present or export.
 :::
 ::::
 
 :::: panel id=cover-art-panel valign=center
-::: figure id=cover-art
+::: figure id=cover-art dx=-19.9572 dy=7.6759
 ![](figures/demo-cards.svg)
 :::
 ::::
@@ -46,50 +46,7 @@ Introduce the source-and-canvas workflow.
 This reminder is visible only in the presenter console.
 -->
 
----
-
-<!-- _layout: cols 1 1 -->
-
-# One deck. Two ways to work.
-
-:::: panel id=workflow-source-panel align=left valign=center
-::: box id=workflow-source-heading font=32
-**Write the structure**
-:::
-
-::: box id=workflow-source-example font=25
-```markdown
-::: figure id=progress
-![](figures/demo-signal.svg)
-:::
-
-::: caption id=message
-A little clearer, every iteration.
-:::
-```
-:::
-
-::: box id=workflow-source-note font=23
-Readable text. Local images. Stable object IDs.
-:::
-::::
-
-:::: panel id=workflow-canvas-panel valign=center
-::: figure id=workflow-chart
-![](figures/demo-signal.svg)
-:::
-
-::: caption id=workflow-caption
-A little clearer, every iteration.
-:::
-
-::: ref id=workflow-reference
-Select, resize, crop, and format on the canvas.
-:::
-::::
-
-::: footer
-Try it · Select the chart, then use Show source to find its Markdown.
+::: shape id=shape-dcbb6542 shape=triangle dx=156.0769 dy=361.3646 width=439.5735 height=186.0128 rotate=0 stroke=#7a005f stroke_width=3 fill=none
 :::
 
 ---
@@ -121,7 +78,7 @@ Caption.
 Reference.
 :::
 
-::: box id=weighted-description font=24
+::: box id=weighted-description font=24 rotate=-33.2212
 Three objects, each with its own position and style.
 
 This slide uses weighted columns: **5 : 3**.
@@ -130,6 +87,52 @@ This slide uses weighted columns: **5 : 3**.
 
 ::: footer
 Try it · Select each object separately. Shift-click to align a group.
+:::
+
+---
+
+<!-- _layout: cols 1 1 -->
+
+# One deck. Two ways to work.
+
+:::: panel id=workflow-source-panel align=left valign=center
+::: box id=workflow-source-heading font=32
+**Write the structure**
+:::
+
+::: box id=workflow-source-example font=25 dx=0 dy=0 width=596 height=214.375
+```markdown
+::: figure id=progress
+![](figures/demo-signal.svg)
+:::
+
+::: caption id=message
+A little clearer, every iteration.
+:::
+```
+:::
+
+::: box id=workflow-source-note font=23
+Readable text. Local images. Stable object IDs.
+:::
+::::
+
+:::: panel id=workflow-canvas-panel valign=center
+::: figure id=workflow-chart dx=3.6016 dy=-2.1719 width=588.8068
+![](figures/demo-signal.svg)
+:::
+
+::: caption id=workflow-caption
+A little clearer, every iteration.
+:::
+
+::: ref id=workflow-reference
+Select, resize, crop, and format on the canvas.
+:::
+::::
+
+::: footer
+Try it · Select the chart, then use Show source to find its Markdown.
 :::
 
 ---
@@ -223,7 +226,7 @@ Try it · Double-click either image to crop. Enter applies; Escape cancels.
 **Inside a panel**
 :::
 
-::: box id=insertion-flow-description
+::: box id=insertion-flow-description dx=0 dy=0 width=596 height=260.6473
 This text follows the column layout.
 
 Choose **Insert into → Panel 1** to add text or an image here.
@@ -237,7 +240,7 @@ The new content inherits the panel’s space and alignment.
 **Free on slide**
 :::
 
-::: box id=insertion-free-description
+::: box id=insertion-free-description dx=0 dy=0 width=562.226 height=153.4765
 Choose **Free on slide** for a label, annotation, or callout.
 
 Move it anywhere on the canvas.
@@ -247,7 +250,7 @@ Move it anywhere on the canvas.
 ::: shape id=insertion-callout-frame shape=rounded-rect dx=700 dy=375 width=470 height=155 fill=#eff6ff stroke=#93b5ee stroke_width=2 layer=-1
 :::
 
-::: box id=insertion-callout position=absolute dx=730 dy=412 width=410 font=30 align=center color=#1e3a8a
+::: box id=insertion-callout position=absolute dx=730 dy=412 width=409.9999 font=30 align=center color=#1e3a8a height=106.8869
 An independent callout,
 
 right where you need it.
@@ -453,11 +456,11 @@ Preview the change on your actual slides.
 ::::
 
 :::: panel id=theme-controls-panel align=left valign=center
-::: box id=theme-controls-heading font=34
+::: box id=theme-controls-heading font=34 dx=0 dy=1.5352
 **One shared Theme**
 :::
 
-::: box id=theme-controls-description font=25
+::: box id=theme-controls-description font=25 dx=0 dy=25.4179 width=596 height=232.7925
 Set typography and coordinated colours for the whole deck.
 
 Adjust the shared positions of titles, footers, and page numbers.
@@ -465,7 +468,7 @@ Adjust the shared positions of titles, footers, and page numbers.
 Preview first. **Apply to deck** when it feels right.
 :::
 
-::: box id=theme-portability font=23
+::: box id=theme-portability font=23 dx=0 dy=3.836 width=596 height=134.6727
 Save a preset to reuse the design in another deck.
 :::
 ::::

@@ -1,15 +1,16 @@
+import { captionAnchors } from '../engine/edit-options.mjs'
 import { shapeTypes } from '../engine/shapes.mjs'
 import { MarpresEditor } from './mcp-editor.mjs'
 
-const numeric = new Set(['dx', 'dy', 'width', 'height', 'rotate', 'font', 'stroke_width', 'stage', 'layer', 'wrap_margin'])
+const numeric = new Set(['dx', 'dy', 'width', 'height', 'rotate', 'font', 'stroke_width', 'stage', 'layer', 'wrap_margin', 'letter_spacing', 'line_height', 'space_before', 'space_after', 'caption_inset', 'background_opacity'])
 const flags = new Set(['bold', 'italic', 'underline', 'strike', 'wrap'])
 
-const patchDescription = 'Patch keys are the same options a person sets by dragging, rotating, or using the inspector. dx and dy are the top-left of the unrotated frame, in slide pixels. The slide is 1280 by 720 and y grows downward. rotate is clockwise degrees from -360 to 360 about the center of that frame. Set position to "absolute" for free placement, or "flow" to return text or a figure to layout. A null value removes that option. width and height are pixels; figures have no height, so resize them with width. crop is four percentages, [left, top, width, height], and fits inside the image. mask is an optional closed shape name (e.g. "star", "ellipse", "heart", "rounded-rect") that clips a figure to its crop window without drawing a stroke; set null to remove. layer is an integer from -99 to 99; a higher layer draws above. Text keys: font, font_family, bold, italic, underline, strike, color (#rgb or #rrggbb), align (left, center, right), wrap (boolean: wrap text tightly around visible pixels of overlapping images and shapes on both sides regardless of layer depth), wrap_margin (0–200 px gap around obstacles, default 16). Shape keys: shape, stroke, stroke_width, fill (hex or "none").'
+const patchDescription = `Patch keys are the same options a person sets by dragging, rotating, or using the inspector. dx and dy are the top-left of the unrotated frame, in slide pixels. The slide is 1280 by 720 and y grows downward. rotate is clockwise degrees from -360 to 360 about the center of that frame. Set position to "absolute" for free placement, or "flow" to return text or a figure to layout. A null value removes that option. width and height are pixels; figures have no height, so resize them with width. crop is four percentages, [left, top, width, height], and fits inside the image. mask is an optional closed shape name (e.g. "star", "ellipse", "heart", "rounded-rect") that clips a figure to its crop window without drawing a stroke; set null to remove. layer is an integer from -99 to 99; a higher layer draws above. Text keys: font (px, 1–400), font_family (comma-separated font names, e.g. "Georgia, serif"), bold, italic, underline, strike, color (#rgb or #rrggbb), highlight (hex text highlight, or "none"), align (left, center, right, justify), letter_spacing (character spacing, -20 to 100 px), caps (none, upper, lower, title, small-caps; changes display only), line_height (0.5–5, a multiple of the font size), space_before and space_after (0–400 px around each paragraph), valign (top, center, bottom; visible when the box has a height), padding (inner margins: one number, or [top, right, bottom, left], each 0–200 px), wrap (boolean: wrap text tightly around visible pixels of overlapping images and shapes on both sides regardless of layer depth), wrap_margin (0–200 px gap around obstacles, default 16), background (hex fill behind the text box, or null for none), background_opacity (0–100, default 100; 0 is fully transparent). Shape keys: shape, stroke, stroke_width, fill (hex or "none"). Caption keys link a text object to an image on the same slide, so it moves, rotates, and layers with that image: caption_for (the figure id; null unlinks, and then set position "absolute" with dx and dy), anchor (${captionAnchors.join(', ')}; default below-center; two captions of one image cannot share an anchor), caption_width (match the image width, hug the text, or fixed to width), caption_inset (0–200 px gap from the image edge, default 8), caption_rotate (true turns the caption with a rotated image, false keeps it upright; by default embedded anchors turn and outside anchors stay upright). Text colour, background, and padding are ordinary text keys on the caption. A linked caption ignores dx, dy, rotate, and layer. Its stage can be later than the image's but not earlier.`
 
 export const toolDefinitions = [
   {
     name: 'get_deck',
-    description: 'Read the deck open in the Marpres editor: slides, notes, panels, editable objects, comments, and the theme. Omits rendered HTML. The editor must already be running. Slide coordinates are 1280 by 720, y grows downward, and rotate is clockwise about the center of the unrotated frame. comments are pins a person dropped in comment mode. x and y are slide pixels. objectId is the editable object under the pin, or null when the pin is on the slide background. resolved is true after the comment has been addressed.',
+    description: 'Read the deck open in the Marpres editor: slides, notes, panels, editable objects, comments, and the theme. Omits rendered HTML. The editor must already be running. Slide coordinates are 1280 by 720, y grows downward, and rotate is clockwise about the center of the unrotated frame. comments are pins a person dropped in comment mode. x and y are slide pixels. objectId is the editable object under the pin, or null when the pin is on the slide background. resolved is true after the comment has been addressed. A figure with linked captions lists them as captions: [{ id, anchor }]; each caption object carries caption_for and its caption options.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -58,7 +59,7 @@ export const toolDefinitions = [
   },
   {
     name: 'insert_text',
-    description: 'Insert a text box. Omit panel for free placement at the center of the slide. Pass panel as the 1-based index of a top-level panel on that slide to insert into its flow. get_deck lists those panels.',
+    description: 'Insert a text box. Omit panel for free placement at the center of the slide. Pass panel as the 1-based index of a top-level panel on that slide to insert into its flow. get_deck lists those panels. Pass caption_for with a figure id on that slide to insert the box as that image\'s caption instead; panel is then ignored. anchor picks where it sits and must not already be used by another caption of that image.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -66,7 +67,9 @@ export const toolDefinitions = [
       properties: {
         slide: { type: 'integer', minimum: 1 },
         content: { type: 'string' },
-        panel: { type: 'integer', minimum: 1 }
+        panel: { type: 'integer', minimum: 1 },
+        caption_for: { type: 'string', description: 'Figure id to link the new box to as a caption.' },
+        anchor: { type: 'string', enum: [...captionAnchors], description: 'Caption anchor. Defaults to below-center.' }
       }
     }
   },
@@ -99,12 +102,15 @@ export const toolDefinitions = [
   },
   {
     name: 'delete_object',
-    description: 'Delete a shape, a figure, or a leaf text object.',
+    description: 'Delete a shape, a figure, or a leaf text object. When the figure has captions (get_deck lists them on the figure), captions is required: delete removes them too, keep turns them into free text boxes.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       required: ['id'],
-      properties: { id: { type: 'string' } }
+      properties: {
+        id: { type: 'string' },
+        captions: { type: 'string', enum: ['delete', 'keep'] }
+      }
     }
   },
   {
@@ -218,6 +224,10 @@ const names = new Set(toolDefinitions.map(tool => tool.name))
 
 export function presentDeck(deck, { ids, includeSource = false, scope = 'full' } = {}) {
   const objects = (deck.objects ?? []).map(presentObject)
+  for (const figure of objects.filter(object => object.kind === 'figure')) {
+    const captions = objects.filter(object => object.options.caption_for === figure.id).map(caption => ({ id: caption.id, anchor: caption.options.anchor ?? 'below-center' }))
+    if (captions.length) figure.captions = captions
+  }
   const view = {
     sourcePath: deck.sourcePath,
     editingError: deck.editingError ?? null,
@@ -258,7 +268,9 @@ export async function callTool(name, args = {}, editor = new MarpresEditor()) {
   }
   if (name === 'set_text') return presentDeck(await editor.setText(requiredString(input.id, 'id'), requiredString(input.content, 'content', true)), { scope: 'objects', ids: [input.id] })
   if (name === 'insert_text') {
-    const deck = await editor.insertText(requiredSlide(input.slide), requiredString(input.content, 'content', true), optionalPanel(input.panel))
+    const captionFor = input.caption_for == null ? undefined : requiredString(input.caption_for, 'caption_for')
+    const anchor = input.anchor == null ? undefined : requiredString(input.anchor, 'anchor')
+    const deck = await editor.insertText(requiredSlide(input.slide), requiredString(input.content, 'content', true), captionFor ? undefined : optionalPanel(input.panel), { captionFor, anchor })
     return presentDeck(deck, { scope: 'objects', ids: deck.selectedId ? [deck.selectedId] : undefined })
   }
   if (name === 'insert_shape') {
@@ -271,7 +283,8 @@ export async function callTool(name, args = {}, editor = new MarpresEditor()) {
   }
   if (name === 'delete_object') {
     const id = requiredString(input.id, 'id')
-    return { ...presentDeck(await editor.deleteObject(id), { scope: 'slides' }), deleted: id }
+    if (input.captions != null && !['delete', 'keep'].includes(input.captions)) throw new Error('captions must be "delete" or "keep".')
+    return { ...presentDeck(await editor.deleteObject(id, input.captions ?? undefined), { scope: 'slides' }), deleted: id }
   }
   if (name === 'edit_slide') return presentDeck(await editor.editSlide(requiredString(input.action, 'action'), requiredSlide(input.slide), input.title), { scope: 'slides' })
   if (name === 'set_notes') return presentDeck(await editor.setNotes(requiredSlide(input.slide), requiredString(input.notes, 'notes', true)), { scope: 'slides' })
@@ -293,6 +306,7 @@ function presentObject(object) {
   const options = {}
   for (const [key, value] of Object.entries(object.options ?? {})) {
     if (key === 'crop') options.crop = String(value).split(',').map(Number)
+    else if (key === 'padding') { const sides = String(value).split(',').map(Number); options.padding = sides.length === 1 ? sides[0] : sides }
     else if (numeric.has(key) && value !== '' && Number.isFinite(Number(value))) options[key] = Number(value)
     else if (flags.has(key)) options[key] = value === true || value === 'true'
     else options[key] = value
