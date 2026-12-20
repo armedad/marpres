@@ -10,6 +10,9 @@ npm run test:browser
 npm run test:gui
 npm run test:arrangement
 npm run test:theme-preview
+npm run test:wrap
+npm run test:pinning
+npm run test:outside-changes
 npm run test:titles
 npm run test:export
 npm run test:media
@@ -19,7 +22,7 @@ npm run build
 npm run legacy:pdf
 ```
 
-The unit suite covers source preservation, atomic history, conflict detection, layout parsing, shared styles, image imports, and legacy compatibility. Browser checks exercise real editing, crop geometry at multiple zoom levels, alignment targets, both distribution modes, panel insertion, preview isolation, stage playback, and PDF export. Title checks compare rasterized glyphs in sixteen typography cases to catch clipped descenders.
+The unit suite covers source preservation, atomic history, conflict detection, layout parsing, shared styles, image imports, and legacy compatibility. Browser checks exercise real editing, crop geometry at multiple zoom levels, alignment targets, both distribution modes, panel insertion, preview isolation, stage playback, and PDF export. Title checks compare rasterized glyphs in sixteen typography cases to catch clipped descenders. Wrap checks keep wrapped words in order, out of opaque image pixels, and on both sides of an obstacle; they also cover masks in the editor and exported HTML. Pinning checks resize flow boxes without moving their neighbours. Outside-change checks cover the reload prompt and its saved **Don't ask me again** choice.
 
 The public demo contains 12 slides and exports to 14 PDF pages because its reveal example has three stages. The legacy fixture exports to 16 pages. Both use 16:9 pages. Browser tests use temporary decks or read-only fixtures; generated output belongs in ignored `dist/`.
 

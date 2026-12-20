@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline'
 import { callTool, toolDefinitions } from './mcp-tools.mjs'
 
 const versions = ['2025-06-18', '2025-03-26', '2024-11-05']
-const instructions = 'Marpres edits the deck open in the local editor at MARPRES_URL (default http://127.0.0.1:3030). Start the editor with npm run dev and leave it running. Read the deck, then change objects by id. The slide is 1280 by 720, y grows downward, and rotate is clockwise degrees about the center of the unrotated frame. dx and dy are that frame\'s top-left. Figures have no height. Comments are pins the person dropped on a slide. Read them from the deck, make the change they ask for, then resolve the comment. A person watching the editor sees each saved change.'
+const instructions = 'Marpres edits the deck open in the local editor at MARPRES_URL (default http://127.0.0.1:3030). Start the editor with npm run dev and leave it running. Read the deck, then change objects by id. The slide is 1280 by 720, y grows downward, and rotate is clockwise degrees about the center of the unrotated frame. dx and dy are that frame\'s top-left. Figures have no height. Comments are pins the person dropped on a slide. Read them from the deck, make the change they ask for, then resolve the comment. The open editor asks the person to reload after each saved change unless they chose to reload automatically.'
 
 function send(message) {
   process.stdout.write(JSON.stringify(message) + '\n')

@@ -60,6 +60,10 @@ const server = createServer(async (request, response) => {
     response.setHeader('Content-Type', name.endsWith('.css') ? 'text/css' : 'text/javascript')
     response.end(await readFile(new URL(`../presenter/${name}`, import.meta.url))); return
   }
+  if (request.url === '/presenter/wrap.mjs') {
+    response.setHeader('Content-Type', 'text/javascript')
+    response.end(await readFile(new URL('../scripts/wrap.mjs', import.meta.url))); return
+  }
   response.setHeader('Content-Type', 'text/html')
   response.end(`<!doctype html><link rel="stylesheet" href="/presenter/presenter.css">
     <div id="host" class="view-host" style="width:100vw;height:100vh"></div>

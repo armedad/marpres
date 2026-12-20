@@ -10,7 +10,7 @@ import { createWrapLayout } from '/wrap.js'
 const $ = selector => document.querySelector(selector)
 const ui = {
   stage: $('#stage'), deck: $('#deck'), guides: $('#guides'), shell: $('#slide-shell'), workspace: $('#workspace'),
-  status: $('#status'), reload: $('#reload'), previous: $('#previous'), next: $('#next'), page: $('#page-label'),
+  status: $('#status'), reload: $('#reload'), reloadAlways: $('#reload-always-field'), reloadAsk: $('#reload-ask'), previous: $('#previous'), next: $('#next'), page: $('#page-label'),
   grid: $('#grid-mode'), snap: $('#snap'), undo: $('#undo'), redo: $('#redo'),
   empty: $('#empty-selection'), controls: $('#selected-controls'), geometry: $('#geometry-form'), crop: $('#crop-form'),
   styles: $('#style-form'), content: $('#content-form'), text: $('#content-editor'), shape: $('#shape-form'),
@@ -158,6 +158,21 @@ function refreshDraftNotice() {
 function status(message, type = '') {
   ui.status.textContent = message
   ui.status.dataset.state = type
+  ui.reloadAsk.hidden = true
+}
+
+const autoReloadKey = 'marpres.reloadOutsideChanges'
+function reloadsAutomatically() {
+  try { return localStorage.getItem(autoReloadKey) === 'always' } catch { return false }
+}
+function rememberAutoReload(value) {
+  try { value ? localStorage.setItem(autoReloadKey, 'always') : localStorage.removeItem(autoReloadKey) } catch {}
+}
+function clearConflict() {
+  state.conflict = false
+  document.body.classList.remove('conflicted')
+  ui.reload.hidden = true
+  ui.reloadAlways.hidden = true
 }
 
 function setBusy(value) {
@@ -236,6 +251,7 @@ function showError(error) {
     state.conflict = true
     document.body.classList.add('conflicted')
     ui.reload.hidden = false
+    ui.reloadAlways.hidden = true
     status(error.code === 'UNCERTAIN' ? 'Save could not be confirmed. Reload source before editing.' : 'Source changed. Reload to continue; the pending edit was not saved.', 'conflict')
   } else status(error.message, 'error')
   setBusy(false)
@@ -1068,11 +1084,14 @@ ui.reload.addEventListener('click', async () => {
     const id = state.selected?.dataset.editId
     notesPanel.invalidate()
     await render(await request('/api/deck'), id)
-    state.conflict = false
-    document.body.classList.remove('conflicted')
-    ui.reload.hidden = true
+    clearConflict()
     status('Source reloaded')
   } catch (error) { showError(error) } finally { setBusy(false) }
+})
+$('#reload-always').addEventListener('change', event => rememberAutoReload(event.target.checked))
+ui.reloadAsk.addEventListener('click', () => {
+  rememberAutoReload(false)
+  status('Marpres will ask before reloading outside changes.')
 })
 
 function flushNudge() {
@@ -1137,16 +1156,24 @@ setInterval(async () => {
     const current = await request('/api/status')
     if (generation !== state.generation || hash !== state.deck.hash || state.busy || state.conflict || state.cropping || state.gesture || state.nudge) return
     if (current.hash !== hash) {
-      // A harness edit is already saved. Reload it when this page has nothing unsaved.
-      if (textDrafts.size || notesPanel.hasDrafts()) {
+      const unsaved = textDrafts.size || notesPanel.hasDrafts()
+      if (unsaved || !reloadsAutomatically()) {
         showError(Object.assign(new Error('Source changed'), { code: 'CONFLICT' }))
+        if (!unsaved) {
+          status('The deck changed outside the editor. Reload to see the changes.', 'conflict')
+          $('#reload-always').checked = false
+          ui.reloadAlways.hidden = false
+        }
         return
       }
       const id = state.selected?.dataset.editId
       setBusy(true)
       try {
         await render(await request('/api/deck'), id)
-        if (!state.invalid) status('Deck updated')
+        if (!state.invalid) {
+          status('Reloaded changes made outside the editor.')
+          ui.reloadAsk.hidden = false
+        }
       } finally { setBusy(false) }
     }
   } catch { /* Keep the current slide if the server is temporarily unavailable. */ }
@@ -1703,9 +1730,7 @@ async function replaceDeck(kind) {
     }
     textDrafts.clear()
     notesPanel.clearDrafts()
-    state.conflict = false
-    document.body.classList.remove('conflicted')
-    ui.reload.hidden = true
+    clearConflict()
     state.page = 0
     state.stage = 'all'
     await render(result)

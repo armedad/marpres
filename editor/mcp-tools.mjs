@@ -194,7 +194,7 @@ export const toolDefinitions = [
   },
   {
     name: 'open_deck',
-    description: 'Open a Markdown deck in the running editor. The path must already exist. The browser reloads it when that page has no unsaved text or notes.',
+    description: 'Open a Markdown deck in the running editor. The path must already exist. The browser asks the person to reload, or reloads by itself when they chose that and the page has no unsaved text or notes.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

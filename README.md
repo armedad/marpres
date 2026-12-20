@@ -132,9 +132,7 @@ Existing decks have a retained legacy rendering path. See [compatibility and mig
 npm run dev
 ```
 
-Cursor launches the server itself. This repository includes [`.cursor/mcp.json`](.cursor/mcp.json), which registers `marpres` when the checkout is the Cursor workspace. `node` must be Node.js 20 or newer on the PATH Cursor uses. `MARPRES_URL` defaults to `http://127.0.0.1:3030`; change it in that file when the editor was started with `--port`.
-
-To use the server from another workspace, add the same entry to the user MCP config (`~/.cursor/mcp.json`, or `%USERPROFILE%\.cursor\mcp.json` on Windows) and set `cwd` to this checkout:
+The harness launches the server itself. In Cursor, add this entry to the project's `.cursor/mcp.json` or to the user MCP config (`~/.cursor/mcp.json`, or `%USERPROFILE%\.cursor\mcp.json` on Windows), and set `cwd` to this checkout. Other MCP clients take the same command, arguments, and environment. `node` must be Node.js 20 or newer on the PATH the harness uses. `MARPRES_URL` defaults to `http://127.0.0.1:3030`; change it when the editor was started with `--port`.
 
 ```json
 {
@@ -153,7 +151,7 @@ To use the server from another workspace, add the same entry to the user MCP con
 
 If `node` is not on that PATH, set `command` to the absolute path of the Node executable. Reload MCP servers in Cursor after saving the config. `npm run mcp` is the same process for a manual stdio session; Cursor does not need that terminal left open.
 
-The slide is 1280 by 720. Y grows downward. `dx` and `dy` are the top-left of the unrotated frame, and `rotate` is clockwise degrees about its center. Figures have no height. A saved change shows up in the open browser when that page has no unsaved text or notes.
+The slide is 1280 by 720. Y grows downward. `dx` and `dy` are the top-left of the unrotated frame, and `rotate` is clockwise degrees about its center. Figures have no height. The open browser treats a saved change like any outside edit: it asks to reload, or reloads automatically after **Don't ask me again**.
 
 The tools are `get_deck`, `edit_objects`, `set_text`, `insert_text`, `insert_shape`, `insert_image`, `delete_object`, `edit_slide`, `set_notes`, `set_theme`, `set_appearance`, `undo`, `redo`, `open_deck`, `new_deck`, `resolve_comment`, and `reopen_comment`. `get_deck` includes comment pins. After the requested change, `resolve_comment` marks a pin addressed and can store a reply. Pins are omitted from Preview, Present, and PDF.
 
@@ -164,7 +162,6 @@ The tools are `get_deck`, `edit_objects`, `set_text`, `insert_text`, `insert_sha
 | `slides/demo.md`, `slides/starter.md` | Feature showcase and a small starting deck |
 | `editor/server.mjs` | Local editor server |
 | `editor/mcp.mjs` | Stdio MCP server for an AI harness |
-| `.cursor/mcp.json` | Cursor project registration for that server |
 | `editor/source-store.mjs` | Markdown mapping, guarded writes, and undo/redo |
 | `editor/web/` | Browser editor, source pane, and theme preview |
 | `presenter/` | Dual-window console, audience view, navigation, pointers, and live ink |
@@ -188,6 +185,9 @@ For feature-level browser checks:
 npm run test:gui
 npm run test:arrangement
 npm run test:theme-preview
+npm run test:wrap
+npm run test:pinning
+npm run test:outside-changes
 npm run test:presenter
 ```
 

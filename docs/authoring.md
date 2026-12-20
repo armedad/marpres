@@ -379,7 +379,7 @@ Open the Markdown in your preferred editor and keep the browser beside it. **Sou
 
 Geometry, style, crop, insertion, deletion, and arrangement operations save after completion. Text uses **Apply text**. Preview, Present, and GUI PDF export first save valid pending text drafts. If external edits changed a draft's original content, explicitly keep or discard that draft before continuing.
 
-External file edits trigger a source conflict. Save the external edit, choose **Reload source**, and review any retained text drafts. Undo/redo is kept in the running server, survives browser refresh, and resets after a server restart or external source change. Each application has its own editing history; use Git checkpoints for durable versions.
+External file edits trigger a source conflict. Save the external edit, choose **Reload source**, and review any retained text drafts. When the page has no unsaved text or notes, the status bar also offers **Don't ask me again**; this browser then reloads such changes by itself and shows **Ask before reloading** to turn that off. A page with unsaved drafts always asks. Undo/redo is kept in the running server, survives browser refresh, and resets after a server restart or external source change. Each application has its own editing history; use Git checkpoints for durable versions.
 
 | Action | Shortcut or control |
 | --- | --- |
