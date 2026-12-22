@@ -1,12 +1,15 @@
 import { shapeTypes } from './shapes.mjs'
 // Shared typed options for authored fences and guarded editor mutations.
-export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],height:[1,10000],font:[1,400],rotate:[-360,360],stroke_width:[0.1,40],stage:[0,99],layer:[-99,99],letter_spacing:[-20,100],line_height:[0.5,5],space_before:[0,400],space_after:[0,400],background_opacity:[0,100]}
-const bools=new Set(['bold','italic','underline','strike'])
-export const textEnums={align:['left','center','right','justify'],caps:['none','upper','lower','title','small-caps'],valign:['top','center','bottom']}
-const textKeys=new Set(['font','font_family','bold','italic','underline','strike','color','align','letter_spacing','line_height','space_before','space_after','caps','highlight','valign','padding','background','background_opacity'])
+export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],height:[1,10000],font:[1,400],rotate:[-360,360],stroke_width:[0.1,40],stage:[0,99],layer:[-99,99],letter_spacing:[-20,100],line_height:[0.5,5],space_before:[0,400],space_after:[0,400],caption_inset:[0,200],background_opacity:[0,100]}
+const bools=new Set(['bold','italic','underline','strike','caption_rotate'])
+// Outside anchors sit above or below the image; embedded anchors form a 3x3 grid inside it.
+export const captionAnchors=['above-left','above-center','above-right','below-left','below-center','below-right',...['top','middle','bottom'].flatMap(row=>['left','center','right'].map(column=>`embed-${row}-${column}`))]
+export const captionKeys=['caption_for','anchor','caption_width','caption_inset','caption_rotate']
+export const textEnums={align:['left','center','right','justify'],caps:['none','upper','lower','title','small-caps'],valign:['top','center','bottom'],anchor:captionAnchors,caption_width:['match','hug','fixed']}
+const textKeys=new Set(['font','font_family','bold','italic','underline','strike','color','align','letter_spacing','line_height','space_before','space_after','caps','highlight','valign','padding','background','background_opacity',...captionKeys])
 const shapeKeys=new Set(['shape','stroke','stroke_width','fill'])
 const rotatableKinds=new Set(['shape','figure','box','caption','ref'])
-export const optionKeys=new Set([...Object.keys(optionRanges),...bools,'font_family','color','align','shape','stroke','fill','crop','position','caps','highlight','valign','padding','background'])
+export const optionKeys=new Set([...Object.keys(optionRanges),...bools,'font_family','color','align','shape','stroke','fill','crop','position','caps','highlight','valign','padding','background',...captionKeys])
 const paddingMax=200
 const textKinds=new Set(['box','caption','ref'])
 export function normalizeEditPatch(patch,kind) {
@@ -45,6 +48,9 @@ export function normalizeEditPatch(patch,kind) {
    const family=value.replace(/["']/g,'').trim()
    if(!/^[\p{L}\p{N} _,-]+$/u.test(family)||family.split(',').some(v=>!v.trim()))throw new Error('Invalid font family. Use font names separated by commas.')
    out[key]=family
+  } else if(key==='caption_for') {
+   if(typeof value!=='string'||!/^[A-Za-z][\w-]*$/.test(value))throw new Error('Invalid caption_for. Use the id of a figure on the same slide.')
+   out[key]=value
   } else if(['color','stroke','fill','highlight','background'].includes(key)) {
    if(['fill','highlight','background'].includes(key)&&value==='none'){out[key]=value;continue}
    if(typeof value!=='string'||!/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value))throw new Error(`Invalid ${key}. Use a hex colour.`)

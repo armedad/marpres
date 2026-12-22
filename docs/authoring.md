@@ -238,6 +238,47 @@ Double-click a figure to enter crop mode. Drag a handle to change the visible re
 
 Crop figures require local PNG, JPEG, SVG, GIF, or WebP files. Ordinary Markdown can display remote images, but remote URLs cannot supply measured crop figures. **Image** imports a local file of at most 10 MB into `figures/imported/` beside the deck, using a content-based filename and a relative Markdown reference. Identical images share a stored copy. Deleting the figure or undoing its insertion leaves that asset available for redo. See [image management](assets.md) for folder layout, sharing, and cleanup.
 
+### Image captions
+
+A caption is a text box linked to an image with `caption_for`. A linked caption moves, rotates, and changes layer with its image, and it always draws above it:
+
+```markdown
+::: figure id=harbor position=absolute dx=360 dy=140 width=400
+![Harbor at dawn](figures/harbor.jpg)
+:::
+
+::: caption id=harbor-credit caption_for=harbor anchor=embed-bottom-right background=#000000 background_opacity=50 color=#ffffff
+Photo: R. Lee
+:::
+
+::: caption id=harbor-title caption_for=harbor
+Harbor at dawn
+:::
+```
+
+`anchor` sets where the caption sits. The default is `below-center`.
+
+- **Outside:** `above-left`, `above-center`, `above-right`, `below-left`, `below-center`, `below-right`. These sit `caption_inset` pixels (default 8) beyond the image's visible frame. When the image is rotated, they stay upright and clear its rotated bounding box.
+- **Embedded:** `embed-top-…`, `embed-middle-…`, and `embed-bottom-…`, each `-left`, `-center`, or `-right`. These sit `caption_inset` pixels inside the edge and turn with the image.
+
+`caption_rotate` overrides that turning. With `caption_rotate=true`, an outside caption turns with the image and sits just beyond the matching edge of the turned frame. With `caption_rotate=false`, an embedded caption keeps its corner or edge point on the turned image but its text stays upright. In the editor this is the **Rotate with image** checkbox under the anchor picker.
+
+An image can have several captions, but no two can share an anchor. `caption_width` is `match` (the image's width, the default outside), `hug` (the text's width, the default when embedded), or `fixed` (the caption's `width`, and `height` if set). With `match` or `hug`, the caption's height fits its text and any saved `width` or `height` is ignored; choosing either in the editor removes them. Font sizes do not change when the image is resized.
+
+A caption is still a text box, so its text colour, background, and margins are set the same way as any other text (see [Text, typography, and math](#text-typography-and-math)). An embedded caption has 6 px margins unless you set `padding`, so a background does not touch the words.
+
+A caption appears with its image's stage by default. Give it a later `stage` to reveal it afterwards; an earlier stage is ignored and the build reports a warning. Captions follow the visible crop frame. A link to an image on another slide, or a second caption on a used anchor, is reported, and that text renders as a normal box. In a panel, a `below-center` caption on a flow figure uses the panel's caption track as before; other anchors attach to the image.
+
+In the editor, select an image to see its **Captions** in the inspector:
+
+- **Add caption** offers **New text box**, or any unlinked text box on the slide.
+- **Edit** opens the anchor picker, width, inset, and stage. Changes show on the slide as you make them; **Apply** saves them, and **Cancel** or Escape puts the caption back.
+- **×** unlinks a caption and leaves it as a free text box where it was.
+
+Drag a caption to snap it to the nearest free anchor. Resizing it sets a fixed width. Arrow keys, alignment, and the Layers order act on the image rather than on its captions; in the Layers list, captions are indented under their image. Deleting a captioned image asks each time whether to delete its captions too or keep them as free text boxes.
+
+HTML export writes the image as a `<figure>` with the first caption as its `<figcaption>`; further captions are linked with `aria-describedby`.
+
 ## Layout offsets and free placement
 
 Marpres uses a 1280 × 720 slide canvas. `dx` and `dy` are slide-pixel adjustments, with positive X moving right and positive Y moving down.
