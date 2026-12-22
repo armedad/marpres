@@ -85,7 +85,7 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
       styles.push(...textStyleCSS(saved))
       if(saved.position==='absolute')styles.push('position:absolute;left:0;top:0')
       styles.push(`z-index:${100+(saved.layer??(saved.position==='absolute'&&type!=='figure'?1:0))}`)
-      styles.push(`transform:translate(${saved.dx||0}px,${saved.dy||0}px)${type==='shape'?` rotate(${saved.rotate||0}deg)`:''}`)
+      styles.push(`transform:translate(${saved.dx||0}px,${saved.dy||0}px)${type==='shape'||saved.rotate?` rotate(${saved.rotate||0}deg)`:''}`)
       let attrs=''
       if(opts.id && ids.get(opts.id)===1)attrs=` data-edit-id="${esc(opts.id)}" data-edit-kind="${type}" data-edit-options="${esc(JSON.stringify(saved))}" data-source-line="${token.map?.[0]+1}"`
       else if(opts.id) report('duplicate-id',`ID '${opts.id}' occurs more than once; use a unique ID for editing.`,token)

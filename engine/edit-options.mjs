@@ -4,7 +4,8 @@ export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],h
 const bools=new Set(['bold','italic','underline','strike'])
 export const textEnums={align:['left','center','right','justify'],caps:['none','upper','lower','title','small-caps'],valign:['top','center','bottom']}
 const textKeys=new Set(['font','font_family','bold','italic','underline','strike','color','align','letter_spacing','line_height','space_before','space_after','caps','highlight','valign','padding','background','background_opacity'])
-const shapeKeys=new Set(['shape','rotate','stroke','stroke_width','fill'])
+const shapeKeys=new Set(['shape','stroke','stroke_width','fill'])
+const rotatableKinds=new Set(['shape','figure','box','caption','ref'])
 export const optionKeys=new Set([...Object.keys(optionRanges),...bools,'font_family','color','align','shape','stroke','fill','crop','position','caps','highlight','valign','padding','background'])
 const paddingMax=200
 const textKinds=new Set(['box','caption','ref'])
@@ -16,6 +17,7 @@ export function normalizeEditPatch(patch,kind) {
   if(kind&&textKeys.has(key)&&!textKinds.has(kind))throw new Error(`Unsupported ${key}: only supported for text blocks.`)
   if(kind&&key==='position'&&!textKinds.has(kind)&&kind!=='figure')throw new Error('Position is only supported for text and figures.')
   if(kind&&shapeKeys.has(key)&&kind!=='shape')throw new Error(`${key} is only supported for shapes.`)
+  if(kind&&key==='rotate'&&!rotatableKinds.has(kind))throw new Error('rotate is only supported for text, figures, and shapes.')
   if(kind&&key==='crop'&&kind!=='figure')throw new Error('Crop is only supported for figures.')
   if(value===null){out[key]=null;continue}
   if(kind==='figure'&&key==='height')throw new Error('Figure height is derived from the visible crop aspect ratio. Resize using width.')
